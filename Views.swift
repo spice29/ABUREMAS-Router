@@ -11,6 +11,7 @@ struct ABUREMASRouterApp: App {
             RootView()
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
+                .environment(\.locale, Locale(identifier: "ar@numbers=latn"))
                 .onChange(of: phase) { p in
                     if p == .active { store.start() } else { store.stop() }
                 }
@@ -26,6 +27,8 @@ struct RootView: View {
                 .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }
             NavigationStack { BandsView() }
                 .tabItem { Label("الباندات", systemImage: "dot.radiowaves.left.and.right") }
+            NavigationStack { OptimizeView() }
+                .tabItem { Label("التحسين", systemImage: "wand.and.stars") }
             NavigationStack { PingView() }
                 .tabItem { Label("البنق", systemImage: "speedometer") }
             NavigationStack { SettingsView() }

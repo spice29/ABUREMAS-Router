@@ -123,7 +123,7 @@ struct PingView: View {
             Spacer()
             if let avg {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(Int(avg.rounded())) ms").font(.headline.monospacedDigit()).foregroundStyle(color(avg))
+                    Text(verbatim: "\(Int(avg.rounded())) ms").font(.headline.monospacedDigit()).foregroundStyle(color(avg))
                     Text("\(Int(vals.min() ?? 0))–\(Int(vals.max() ?? 0)) · فقد \(all.count - vals.count)/\(all.count)")
                         .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }

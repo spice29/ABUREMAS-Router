@@ -44,6 +44,21 @@ struct Snapshot {
     var hasNR: Bool { Fmt.num(s("nrrsrp")) != nil }
 }
 
+/// نسخة احتياطية من إعدادات الراديو في الراوتر
+struct RouterBackup: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var date = Date()
+    var name: String
+    var networkMode: String
+    var networkBand: String
+    var lteBand: String
+
+    var summary: String {
+        let b = Fmt.isAuto(lteBand) ? "Auto" : Fmt.bands(lteBand).map { "B\($0)" }.joined(separator: "+")
+        return b + (networkMode == "03" ? " · Force 4G" : "")
+    }
+}
+
 @MainActor
 final class RouterStore: ObservableObject {
     @AppStorage("host") var host: String = "192.168.8.1"
@@ -55,6 +70,7 @@ final class RouterStore: ObservableObject {
     @Published var message: String? = nil
     @Published var busy = false
     @Published var history: [(Date, Double?, Double?)] = []  // RSRP و SINR
+    @Published var backups: [RouterBackup] = []
 
     private var client: HuaweiClient
     private var loop: Task<Void, Never>? = nil
@@ -67,6 +83,51 @@ final class RouterStore: ObservableObject {
 
     init() {
         client = HuaweiClient(host: UserDefaults.standard.string(forKey: "host") ?? "192.168.8.1")
+        if let d = UserDefaults.standard.data(forKey: "backups"), let b = try? JSONDecoder().decode([RouterBackup].self, from: d) { backups = b }
+    }
+
+    private func saveBackups() {
+        if let d = try? JSONEncoder().encode(backups) { UserDefaults.standard.set(d, forKey: "backups") }
+    }
+
+    // MARK: - النسخ الاحتياطية
+
+    /// تقرا إعدادات الراوتر الحالية وتحفظها
+    @discardableResult
+    func makeBackup(name: String) async throws -> RouterBackup {
+        try await ensureLogin()
+        let n = try await client.get("/api/net/net-mode")
+        guard let mode = n["NetworkMode"], let nb = n["NetworkBand"], let lb = n["LTEBand"] else { throw RouterError.badResponse }
+        let b = RouterBackup(name: name, networkMode: mode, networkBand: nb, lteBand: lb)
+        backups.insert(b, at: 0)
+        if backups.count > 20 { backups.removeLast(backups.count - 20) }
+        saveBackups()
+        return b
+    }
+
+    func restore(_ b: RouterBackup) async throws {
+        try await ensureLogin()
+        try await client.setNetMode(mode: b.networkMode, netBand: b.networkBand, lteBand: b.lteBand)
+        tick = 0
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        await refresh()
+    }
+
+    func deleteBackups(at offsets: IndexSet) {
+        backups.remove(atOffsets: offsets)
+        saveBackups()
+    }
+
+    // MARK: - أدوات للتحسين الذكي
+
+    func readSignal() async throws -> [String: String] {
+        do { return try await client.get("/api/device/signal") }
+        catch let e as RouterError where e.needsLogin { try await ensureLogin(); return try await client.get("/api/device/signal") }
+    }
+
+    func lockRaw(_ list: [Int]?) async throws {
+        try await ensureLogin()
+        try await client.setBands(lteMaskHex: list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF", force4G: false)
     }
 
     func start() {

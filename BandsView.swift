@@ -47,7 +47,7 @@ struct BandsView: View {
                     ForEach(Self.supported, id: \.self) { b in
                         let isMain = main == b
                         let on = selected.contains(b)
-                        Text("B\(b)")
+                        Text(verbatim: "B\(b)")
                             .font(.system(size: 15, weight: .bold))
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
                             .background(RoundedRectangle(cornerRadius: 10).fill(isMain ? Color.green : on ? Color.green.opacity(0.25) : Color.white.opacity(0.06)))

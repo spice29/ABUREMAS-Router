@@ -205,6 +205,11 @@ final class HuaweiClient {
         try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(nb)</NetworkBand><LTEBand>\(lteMaskHex)</LTEBand>", token: try await freshToken())
     }
 
+    /// يكتب إعدادات الشبكة كما هي (للاسترجاع من النسخة الاحتياطية)
+    func setNetMode(mode: String, netBand: String, lteBand: String) async throws {
+        try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(netBand)</NetworkBand><LTEBand>\(lteBand)</LTEBand>", token: try await freshToken())
+    }
+
     func reboot() async throws {
         try await post("/api/device/control", "<Control>1</Control>", token: try await freshToken())
     }
