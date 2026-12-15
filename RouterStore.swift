@@ -128,17 +128,29 @@ final class RouterStore: ObservableObject {
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
     }
 
-    /// لـ v1.1: قفل الباندات (الدالة جاهزة في العميل)
-    func applyBands(_ list: [Int]?, force4G: Bool) async {
+    /// قفل الباندات: list = nil تعني AUTO. إذا فيه باند رئيسي، يقفل عليه أول وبعدين يضيف الباقي
+    func applyBands(_ list: [Int]?, main: Int?, force4G: Bool) async {
         busy = true; defer { busy = false }
         do {
             try await ensureLogin()
+            if let list, let main, list.count > 1 {
+                message = "⏳ القفل على B\(main) أول..."
+                try await client.setBands(lteMaskHex: Fmt.mask([main]), force4G: force4G)
+                try await Task.sleep(nanoseconds: 2_500_000_000)
+            }
             let mask = list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF"
             try await client.setBands(lteMaskHex: mask, force4G: force4G)
-            message = "✅ تم: " + (list.map { $0.map { "B\($0)" }.joined(separator: "+") } ?? "Auto")
+            message = "✅ تم: " + (list.map { $0.map { "B\($0)" }.joined(separator: "+") } ?? "Auto") + (force4G ? " · Force 4G" : "")
             tick = 0
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await refresh()
         } catch {
             message = "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
+    }
+
+    func reboot() async -> String {
+        do { try await ensureLogin(); try await client.reboot(); return "🔄 الراوتر يعيد التشغيل... انتظر دقيقتين" }
+        catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
     }
 }

@@ -151,7 +151,9 @@ final class HuaweiClient {
         // نجرب SCRAM (الفيرموير الجديد) أول، وإذا ما يدعمه نرجع للطريقة القديمة (password_type 4)
         do {
             try await scramLogin(username: username, password: password)
-        } catch RouterError.api(let code) where code == "100002" || code == "100006" {
+        } catch let e as RouterError {
+            // أخطاء كلمة المرور/الحظر ما نعيد فيها، غيرها نجرب الطريقة القديمة
+            if case .api(let code) = e, code.hasPrefix("108") { throw e }
             try await legacyLogin(username: username, password: password, type: state["password_type"] ?? "4")
         }
         if !(await isLoggedIn()) { throw RouterError.loginFailed("الراوتر ما أكّد الدخول") }
@@ -199,6 +201,10 @@ final class HuaweiClient {
         if force4G { mode = "03" } else if mode == "03" { mode = "00" }
         let nb = cur["NetworkBand"] ?? "3FFFFFFF"
         try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(nb)</NetworkBand><LTEBand>\(lteMaskHex)</LTEBand>", token: try await freshToken())
+    }
+
+    func reboot() async throws {
+        try await post("/api/device/control", "<Control>1</Control>", token: try await freshToken())
     }
 
     // MARK: - أدوات تشفير

@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 @main
 struct ABUREMASRouterApp: App {
@@ -23,6 +24,10 @@ struct RootView: View {
         TabView {
             NavigationStack { DashboardView() }
                 .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }
+            NavigationStack { BandsView() }
+                .tabItem { Label("الباندات", systemImage: "dot.radiowaves.left.and.right") }
+            NavigationStack { PingView() }
+                .tabItem { Label("البنق", systemImage: "speedometer") }
             NavigationStack { SettingsView() }
                 .tabItem { Label("الإعدادات", systemImage: "gearshape") }
         }
@@ -120,6 +125,7 @@ struct DashboardView: View {
                 }
                 header(sn)
                 statusStrip(sn)
+                HistoryChart(points: store.history)
 
                 LazyVGrid(columns: cols3, spacing: 8) {
                     Tile(title: "PCI") { Text(sn.s("pci") ?? "-").bold() }
@@ -345,6 +351,8 @@ struct SettingsView: View {
     @State private var pass = ""
     @State private var result: String? = nil
     @State private var testing = false
+    @State private var confirmReboot = false
+    @State private var rebootMsg: String? = nil
 
     var body: some View {
         Form {
@@ -370,6 +378,10 @@ struct SettingsView: View {
                     Text("1 ثانية").tag(1.0); Text("2 ثانية").tag(2.0); Text("3 ثواني").tag(3.0); Text("5 ثواني").tag(5.0)
                 }
             }
+            Section {
+                Button(role: .destructive) { confirmReboot = true } label: { Label("إعادة تشغيل الراوتر", systemImage: "arrow.clockwise.circle") }
+                if let r = rebootMsg { Text(r).font(.callout) }
+            }
             Section("عن التطبيق") {
                 LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
                 LabeledContent("المطوّر", value: "ABUREMAS")
@@ -377,5 +389,44 @@ struct SettingsView: View {
         }
         .navigationTitle("الإعدادات")
         .onAppear { pass = store.password }
+        .confirmationDialog("متأكد تبي تعيد تشغيل الراوتر؟ النت بينقطع تقريباً دقيقتين.", isPresented: $confirmReboot, titleVisibility: .visible) {
+            Button("إعادة التشغيل", role: .destructive) { Task { rebootMsg = await store.reboot() } }
+        }
+    }
+}
+
+// MARK: - رسم بياني للإشارة
+
+struct HistoryChart: View {
+    let points: [(Date, Double?, Double?)]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("RSRP", systemImage: "circle.fill").foregroundStyle(.cyan)
+                Label("SINR", systemImage: "circle.fill").foregroundStyle(.green)
+                Spacer()
+                Text("آخر \(max(1, points.count * 2 / 60)) دقيقة تقريباً").foregroundStyle(.secondary)
+            }
+            .font(.caption2.bold())
+            Chart {
+                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                    if let r = p.1 {
+                        LineMark(x: .value("t", p.0), y: .value("RSRP", (r + 130) / 80 * 100), series: .value("s", "RSRP"))
+                            .foregroundStyle(.cyan)
+                    }
+                    if let s = p.2 {
+                        LineMark(x: .value("t", p.0), y: .value("SINR", (s + 5) / 27 * 100), series: .value("s", "SINR"))
+                            .foregroundStyle(.green)
+                    }
+                }
+            }
+            .chartYScale(domain: 0...100)
+            .chartYAxis(.hidden)
+            .chartXAxis(.hidden)
+            .frame(height: 90)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
