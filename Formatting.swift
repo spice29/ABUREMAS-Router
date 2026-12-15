@@ -85,19 +85,32 @@ enum Fmt {
     }
 
     /// "mcsDownCarrier1Code0:3 mcsDownCarrier1Code1:0" → [(label, value)]
-    static func carrierValues(_ sig: [String: String], match: String) -> [(String, Int)] {
+    static func carrierValues(_ sig: [String: String], match: String, nr: Bool = false) -> [(String, Int)] {
         var out: [(String, Int, Bool)] = []
-        for (k, v) in sig where k.lowercased().contains(match) && !k.lowercased().hasPrefix("nr") {
+        for (k, v) in sig where k.lowercased().contains(match) && k.lowercased().hasPrefix("nr") == nr {
             for tok in v.split(separator: " ") {
                 let parts = tok.split(separator: ":")
                 guard let last = parts.last, let n = Int(last) else { continue }
                 let name = parts.count > 1 ? String(parts[0]) : k
-                let up = (k + name).lowercased().contains("up") || k.lowercased().hasPrefix("ul")
+                let up = (k + name).lowercased().contains("up") || k.lowercased().contains("ulmcs") || k.lowercased().hasPrefix("ul")
                 let code = name.range(of: "Code").map { String(name[$0.upperBound...].prefix(1)) } ?? ""
                 out.append(((up ? "" : code) + (up ? "⇑" : "⇓") + ":\(n)", n, up))
             }
         }
         return out.sorted { a, b in a.2 == b.2 ? a.0 < b.0 : !a.2 }.map { ($0.0, $0.1) }
+    }
+
+    /// CQI الصحيح من 0 إلى 15 (الراوتر يرجع 32639 إذا ما فيه قيمة)
+    static func cqi(_ s: String?) -> Int? {
+        guard let v = num(s), v >= 0, v <= 15 else { return nil }
+        return Int(v)
+    }
+
+    /// "796000kHz" أو "7960" → "796MHz"
+    static func mhz(_ s: String?) -> String {
+        guard let v = num(s) else { return "-" }
+        let m = v >= 100_000 ? v / 1000 : v
+        return m.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(m))MHz" : String(format: "%.1fMHz", m)
     }
 
     static func qamDL(_ m: Int?) -> String { guard let m else { return "-" }; return m <= 9 ? "QPSK" : m <= 16 ? "16QAM" : m <= 27 ? "64QAM" : "256QAM" }

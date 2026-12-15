@@ -43,6 +43,8 @@ enum MiniXML {
         for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let k = ns.substring(with: m.range(at: 1))
             let v = ns.substring(with: m.range(at: 2))
+                .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+                .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
             out[k] = v
         }
         return out

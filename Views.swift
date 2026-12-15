@@ -130,7 +130,7 @@ struct DashboardView: View {
                 LazyVGrid(columns: cols3, spacing: 8) {
                     Tile(title: "PCI") { Text(sn.s("pci") ?? "-").bold() }
                     Tile(title: "CELL ID") { Text(sn.s("cell_id") ?? "-").bold().minimumScaleFactor(0.6) }
-                    Tile(title: "eNBID/Cell") { Text(enb(sn.s("cell_id"))).bold() }
+                    Tile(title: "eNBID/Cell") { Text(enb(sn)).bold() }
                     Tile(title: "Mode") { Pill(text: mode(sn), color: sn.hasNR ? Color.purple : Grade.excellent.color) }
                     Tile(title: "TAC") { Text(sn.s("tac") ?? sn.s("lac") ?? "-").bold() }
                     Tile(title: "Antenna") { Pill(text: sn.antenna, color: sn.antenna == "External" ? Grade.excellent.color : Color(red: 0.25, green: 0.3, blue: 0.9)) }
@@ -151,7 +151,9 @@ struct DashboardView: View {
                 let tbs = Fmt.carrierValues(sig, match: "tbs")
                 LazyVGrid(columns: cols2, spacing: 8) {
                     Tile(title: "4G-MCS") { carrierRow(mcs, max: 28) }
-                    Tile(title: "4G-TBS") { carrierRow(tbs, max: 26) }
+                    if !tbs.isEmpty { Tile(title: "4G-TBS") { carrierRow(tbs, max: 26) } }
+                    Tile(title: "Transmission Mode") { Pill(text: sn.s("transmode") ?? "-", color: Grade.excellent.color) }
+                    if let scc = sn.s("scc_pci") { Tile(title: "SCC PCI (CA)") { Pill(text: scc, color: Grade.veryGood.color) } }
                     Tile(title: "QAM") {
                         let dl = mcs.filter { $0.0.contains("⇓") }.map(\.1).max()
                         let ul = mcs.filter { $0.0.contains("⇑") }.map(\.1).max()
@@ -160,8 +162,8 @@ struct DashboardView: View {
                     Tile(title: "CQI") {
                         HStack(spacing: 6) {
                             ForEach(["cqi0", "cqi1"], id: \.self) { k in
-                                let v = Fmt.num(sn.s(k))
-                                Pill(text: v.map { String(Int($0)) } ?? " ", color: v == nil ? .black : (v! >= 10 ? Grade.veryGood.color : v! >= 7 ? Grade.middle.color : Grade.bad.color))
+                                let v = Fmt.cqi(sn.s(k))
+                                Pill(text: v.map { String($0) } ?? " ", color: v == nil ? .black : (v! >= 10 ? Grade.veryGood.color : v! >= 7 ? Grade.middle.color : Grade.bad.color))
                             }
                         }
                     }
@@ -177,10 +179,23 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("5G NR (N78)").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                     if sn.hasNR {
+                        let nmcs = Fmt.carrierValues(sig, match: "mcs", nr: true)
                         LazyVGrid(columns: cols2, spacing: 8) {
                             MetricTile(title: "5G-RSRP", kind: "rsrp", value: sn.s("nrrsrp"))
                             MetricTile(title: "5G-RSRQ", kind: "rsrq", value: sn.s("nrrsrq"))
                             MetricTile(title: "5G-SINR", kind: "sinr", value: sn.s("nrsinr"))
+                            Tile(title: "5G-MCS") { carrierRow(nmcs, max: 27) }
+                            Tile(title: "5G QAM") {
+                                let dl = nmcs.filter { $0.0.contains("⇓") }.map(\.1).max()
+                                let ul = nmcs.filter { $0.0.contains("⇑") }.map(\.1).max()
+                                HStack(spacing: 6) { qamPill(Fmt.qamDL(dl)); qamPill(Fmt.qamUL(ul)) }
+                            }
+                            Tile(title: "5G-Frequency") { Pill(text: "DL: \(Fmt.mhz(sn.s("nrdlfreq"))) UL: \(Fmt.mhz(sn.s("nrulfreq")))", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                            Tile(title: "5G-ARFCN") { Pill(text: (sn.s("nrearfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
+                            Tile(title: "5G-DL/UL BW") { Pill(text: "\(sn.s("nrdlbandwidth") ?? "-")/\(sn.s("nrulbandwidth") ?? "-")", color: Grade.excellent.color) }
+                        }
+                        Tile(title: "5G-TXPower") {
+                            Pill(text: sn.s("nrtxpower").map { $0.replacingOccurrences(of: "dBm", with: "").replacingOccurrences(of: " ", with: ", ").replacingOccurrences(of: ":", with: ": ") } ?? "-", color: Color.purple)
                         }
                     } else {
                         Text("الـ5G غير متصل حالياً").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(10)
@@ -287,9 +302,11 @@ struct DashboardView: View {
         Pill(text: q, color: q == "QPSK" ? Color.orange : q == "16QAM" ? Grade.middle.color : q == "-" ? Grade.none.color : Grade.veryGood.color)
     }
 
-    func enb(_ cid: String?) -> String {
-        guard let c = cid, let v = Int(c) else { return "-" }
-        return "\(v / 256)/\(v % 256)"
+    func enb(_ sn: Snapshot) -> String {
+        let cid = sn.s("cell_id").flatMap { Int($0) }
+        let enbId = sn.s("enodeb_id").flatMap { Int($0) } ?? cid.map { $0 / 256 }
+        guard let e = enbId else { return "-" }
+        return "\(e)/" + (cid.map { String($0 % 256) } ?? "-")
     }
 
     func mode(_ sn: Snapshot) -> String {
@@ -298,12 +315,7 @@ struct DashboardView: View {
     }
 
     func freq(_ sn: Snapshot) -> String {
-        func mhz(_ s: String?) -> String {
-            guard let v = Fmt.num(s) else { return "-" }
-            let m = v > 100_000 ? v / 1000 : v
-            return m.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(m))MHz" : String(format: "%.1fMHz", m)
-        }
-        if sn.s("dlfrequency") != nil { return "DL: \(mhz(sn.s("dlfrequency"))) UL: \(mhz(sn.s("ulfrequency")))" }
+        if sn.s("dlfrequency") != nil { return "DL: \(Fmt.mhz(sn.s("dlfrequency"))) UL: \(Fmt.mhz(sn.s("ulfrequency")))" }
         if let d = Fmt.num(sn.s("ltedlfreq")) { return "DL: \(d / 10)MHz UL: \((Fmt.num(sn.s("lteulfreq")) ?? 0) / 10)MHz" }
         return "-"
     }
