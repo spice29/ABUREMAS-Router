@@ -399,7 +399,8 @@ struct SettingsView: View {
             }
             Section("عن التطبيق") {
                 LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                LabeledContent("المطوّر", value: "ABUREMAS")
+                DeveloperRow(role: "المطوّر", name: "أبو ريماس", handle: "mofarih")
+                DeveloperRow(role: "المطوّر", name: "عادل", handle: "adel__199")
             }
         }
         .navigationTitle("الإعدادات")
@@ -443,5 +444,39 @@ struct HistoryChart: View {
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+// MARK: - المطوّرين مع رابط X
+
+struct DeveloperRow: View {
+    let role: String
+    let name: String
+    let handle: String
+
+    var body: some View {
+        Link(destination: URL(string: "https://x.com/\(handle)")!) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.body.bold()).foregroundStyle(.primary)
+                    Text(role).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(verbatim: "@\(handle)").font(.caption).foregroundStyle(.secondary)
+                XLogo()
+            }
+        }
+    }
+}
+
+/// شعار X مرسوم (ما فيه أيقونة له في SF Symbols)
+struct XLogo: View {
+    var body: some View {
+        Text(verbatim: "𝕏")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(Circle().fill(Color.black))
+            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
     }
 }
