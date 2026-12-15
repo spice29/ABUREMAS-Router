@@ -1,0 +1,144 @@
+import Foundation
+import SwiftUI
+import Security
+
+/// تخزين كلمة المرور في Keychain (مو في UserDefaults)
+enum Keychain {
+    static let service = "com.spice29.aburemasrouter"
+
+    static func save(_ value: String, account: String) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                   kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account]
+        SecItemDelete(base as CFDictionary)
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func load(account: String) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecAttrAccount as String: account,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let d = item as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+}
+
+/// كل قراءات الراوتر في مكان واحد
+struct Snapshot {
+    var signal: [String: String] = [:]
+    var status: [String: String] = [:]
+    var netMode: [String: String] = [:]
+    var info: [String: String] = [:]
+    var plmn: [String: String] = [:]
+    var traffic: [String: String] = [:]
+    var antenna: String = "-"
+    var updated: Date? = nil
+
+    func s(_ k: String) -> String? { let v = signal[k]; return (v?.isEmpty ?? true) ? nil : v }
+    var hasNR: Bool { Fmt.num(s("nrrsrp")) != nil }
+}
+
+@MainActor
+final class RouterStore: ObservableObject {
+    @AppStorage("host") var host: String = "192.168.8.1"
+    @AppStorage("username") var username: String = "admin"
+    @AppStorage("interval") var interval: Double = 2
+
+    @Published var snap = Snapshot()
+    @Published var connected = false
+    @Published var message: String? = nil
+    @Published var busy = false
+    @Published var history: [(Date, Double?, Double?)] = []  // RSRP و SINR
+
+    private var client: HuaweiClient
+    private var loop: Task<Void, Never>? = nil
+    private var tick = 0
+
+    var password: String {
+        get { Keychain.load(account: username) ?? "" }
+        set { Keychain.save(newValue, account: username); objectWillChange.send() }
+    }
+
+    init() {
+        client = HuaweiClient(host: UserDefaults.standard.string(forKey: "host") ?? "192.168.8.1")
+    }
+
+    func start() {
+        loop?.cancel()
+        client.host = host
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                let secs = self?.interval ?? 2
+                try? await Task.sleep(nanoseconds: UInt64(max(1, secs) * 1_000_000_000))
+            }
+        }
+    }
+
+    func stop() { loop?.cancel(); loop = nil }
+
+    func ensureLogin() async throws {
+        if await client.isLoggedIn() { return }
+        guard !password.isEmpty else { throw RouterError.loginFailed("اكتب كلمة مرور الراوتر في الإعدادات") }
+        try await client.login(username: username, password: password)
+    }
+
+    func refresh() async {
+        do {
+            var sig: [String: String]
+            do { sig = try await client.get("/api/device/signal") }
+            catch let e as RouterError where e.needsLogin {
+                try await ensureLogin()
+                sig = try await client.get("/api/device/signal")
+            }
+            var n = snap
+            n.signal = sig
+            if let t = try? await client.get("/api/monitoring/traffic-statistics") { n.traffic = t }
+            if tick % 5 == 0, let st = try? await client.get("/api/monitoring/status") { n.status = st }
+            if tick % 15 == 0 {
+                if let v = try? await client.get("/api/net/net-mode") { n.netMode = v }
+                if let v = try? await client.get("/api/device/information") { n.info = v }
+                if let v = try? await client.get("/api/net/current-plmn") { n.plmn = v }
+                if let a = try? await client.get("/api/device/antenna_type") {
+                    n.antenna = (a["antenna1type"] == "1" || a["antenna2type"] == "1") ? "External" : (a["antenna1type"] == nil ? "-" : "Internal")
+                }
+            }
+            n.updated = Date()
+            snap = n
+            history.append((Date(), Fmt.num(n.s("rsrp")), Fmt.num(n.s("sinr"))))
+            if history.count > 180 { history.removeFirst(history.count - 180) }
+            connected = true
+            if message?.hasPrefix("⚠️") == true { message = nil }
+            tick += 1
+        } catch {
+            connected = false
+            message = "⚠️ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    func testLogin() async -> String {
+        client.host = host
+        do { try await client.login(username: username, password: password); start(); return "✅ تم تسجيل الدخول" }
+        catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
+    }
+
+    /// لـ v1.1: قفل الباندات (الدالة جاهزة في العميل)
+    func applyBands(_ list: [Int]?, force4G: Bool) async {
+        busy = true; defer { busy = false }
+        do {
+            try await ensureLogin()
+            let mask = list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF"
+            try await client.setBands(lteMaskHex: mask, force4G: force4G)
+            message = "✅ تم: " + (list.map { $0.map { "B\($0)" }.joined(separator: "+") } ?? "Auto")
+            tick = 0
+        } catch {
+            message = "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+}

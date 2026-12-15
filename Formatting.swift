@@ -1,0 +1,109 @@
+import SwiftUI
+
+enum Grade {
+    case excellent, veryGood, good, middle, bad, none
+
+    var label: String {
+        switch self {
+        case .excellent: return "Excellent"
+        case .veryGood: return "V.Good"
+        case .good: return "Good"
+        case .middle: return "Middle"
+        case .bad: return "Bad"
+        case .none: return "-"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .excellent: return Color(red: 0.20, green: 0.49, blue: 0.13)
+        case .veryGood: return Color(red: 0.36, green: 0.75, blue: 0.27)
+        case .good: return Color(red: 0.89, green: 0.60, blue: 0.23)
+        case .middle: return Color(red: 0.85, green: 0.69, blue: 0.23)
+        case .bad: return Color(red: 0.64, green: 0.14, blue: 0.10)
+        case .none: return Color.gray.opacity(0.35)
+        }
+    }
+}
+
+enum Fmt {
+    /// يطلع الرقم من نص مثل "-83dBm"
+    static func num(_ s: String?) -> Double? {
+        guard let s else { return nil }
+        let cleaned = s.filter { "0123456789.-".contains($0) }
+        return Double(cleaned)
+    }
+
+    static let ranges: [String: (Double, Double)] = [
+        "rssi": (-110, -60), "rsrp": (-130, -50), "rsrq": (-20, -2), "sinr": (-5, 22)
+    ]
+
+    static func percent(_ kind: String, _ value: String?) -> Int? {
+        guard let v = num(value), let r = ranges[kind] else { return nil }
+        return Int(max(0, min(100, ((v - r.0) / (r.1 - r.0) * 100).rounded())))
+    }
+
+    static func grade(_ p: Int?) -> Grade {
+        guard let p else { return .none }
+        if p >= 85 { return .excellent }
+        if p >= 70 { return .veryGood }
+        if p >= 57 { return .good }
+        if p >= 40 { return .middle }
+        return .bad
+    }
+
+    static func bands(_ hex: String?) -> [Int] {
+        guard let hex, let v = UInt64(hex, radix: 16) else { return [] }
+        return (0..<64).filter { v & (UInt64(1) << UInt64($0)) != 0 }.map { $0 + 1 }
+    }
+
+    static func isAuto(_ hex: String?) -> Bool {
+        guard let hex else { return false }
+        if hex.uppercased() == "7FFFFFFFFFFFFFFF" { return true }
+        return bands(hex).count >= 10
+    }
+
+    static func mask(_ list: [Int]) -> String {
+        let v = list.reduce(UInt64(0)) { $0 | (UInt64(1) << UInt64($1 - 1)) }
+        return String(v, radix: 16).uppercased()
+    }
+
+    static func duration(_ secs: String?) -> String? {
+        guard let s = num(secs) else { return nil }
+        let t = Int(s)
+        return String(format: "%02d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+    }
+
+    static func mbps(_ bytesPerSec: String?) -> String {
+        guard let b = num(bytesPerSec) else { return "-" }
+        return String(format: "%.2f", b * 8 / 1_000_000)
+    }
+
+    static func size(_ bytes: String?) -> String {
+        guard let b = num(bytes) else { return "-" }
+        return b >= 1e9 ? String(format: "%.2f GB", b / 1e9) : String(format: "%.1f MB", b / 1e6)
+    }
+
+    /// "mcsDownCarrier1Code0:3 mcsDownCarrier1Code1:0" → [(label, value)]
+    static func carrierValues(_ sig: [String: String], match: String) -> [(String, Int)] {
+        var out: [(String, Int, Bool)] = []
+        for (k, v) in sig where k.lowercased().contains(match) && !k.lowercased().hasPrefix("nr") {
+            for tok in v.split(separator: " ") {
+                let parts = tok.split(separator: ":")
+                guard let last = parts.last, let n = Int(last) else { continue }
+                let name = parts.count > 1 ? String(parts[0]) : k
+                let up = (k + name).lowercased().contains("up") || k.lowercased().hasPrefix("ul")
+                let code = name.range(of: "Code").map { String(name[$0.upperBound...].prefix(1)) } ?? ""
+                out.append(((up ? "" : code) + (up ? "⇑" : "⇓") + ":\(n)", n, up))
+            }
+        }
+        return out.sorted { a, b in a.2 == b.2 ? a.0 < b.0 : !a.2 }.map { ($0.0, $0.1) }
+    }
+
+    static func qamDL(_ m: Int?) -> String { guard let m else { return "-" }; return m <= 9 ? "QPSK" : m <= 16 ? "16QAM" : m <= 27 ? "64QAM" : "256QAM" }
+    static func qamUL(_ m: Int?) -> String { guard let m else { return "-" }; return m <= 10 ? "QPSK" : m <= 20 ? "16QAM" : "64QAM" }
+
+    static let operators = ["42001": "STC", "42003": "Mobily", "42004": "Zain", "42005": "Virgin", "42006": "Lebara"]
+    static let countries = ["420": "Kingdom Saudi Arabia", "424": "United Arab Emirates", "415": "Lebanon", "416": "Jordan",
+                            "419": "Kuwait", "422": "Oman", "426": "Bahrain", "427": "Qatar"]
+}

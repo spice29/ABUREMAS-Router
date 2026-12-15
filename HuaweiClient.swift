@@ -1,0 +1,240 @@
+import Foundation
+import CryptoKit
+import CommonCrypto
+
+/// أخطاء الراوتر مع شرح بالعربي
+enum RouterError: LocalizedError {
+    case http(Int)
+    case api(String)
+    case badResponse
+    case loginFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .http(let c): return "خطأ اتصال HTTP \(c)"
+        case .badResponse: return "رد غير مفهوم من الراوتر"
+        case .loginFailed(let m): return "فشل تسجيل الدخول: \(m)"
+        case .api(let code):
+            switch code {
+            case "100002": return "هالنسخة من الـfirmware ما تدعم هالأمر (100002)"
+            case "100003": return "ما عندك صلاحية — لازم تسجيل دخول (100003)"
+            case "108001", "108002": return "اسم المستخدم أو كلمة المرور غلط (\(code))"
+            case "108003": return "فيه أحد مسجل دخول من جهاز ثاني (108003)"
+            case "108006", "108007": return "كلمة المرور غلط (\(code))"
+            case "108009", "108010": return "محاولات كثيرة — انتظر شوي وجرّب (\(code))"
+            case "125001", "125002", "125003": return "مشكلة جلسة أو توكن (\(code))"
+            default: return "خطأ من الراوتر: \(code)"
+            }
+        }
+    }
+
+    var needsLogin: Bool {
+        if case .api(let c) = self { return ["100003", "125002", "125003", "125001"].contains(c) }
+        return false
+    }
+}
+
+/// يقرأ وسوم XML البسيطة اللي يرجعها الراوتر إلى قاموس
+enum MiniXML {
+    static func tags(_ text: String) -> [String: String] {
+        var out: [String: String] = [:]
+        guard let re = try? NSRegularExpression(pattern: "<([A-Za-z0-9_]+)>([^<]*)</\\1>") else { return out }
+        let ns = text as NSString
+        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let k = ns.substring(with: m.range(at: 1))
+            let v = ns.substring(with: m.range(at: 2))
+            out[k] = v
+        }
+        return out
+    }
+}
+
+/// عميل واجهة Huawei HiLink (مجرّب على فكرة H112-370)
+final class HuaweiClient {
+    var host: String
+    private let session: URLSession
+    private var pendingTokens: [String] = []
+
+    init(host: String) {
+        self.host = host
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.httpCookieAcceptPolicy = .always
+        cfg.httpShouldSetCookies = true
+        session = URLSession(configuration: cfg)
+    }
+
+    private func url(_ path: String) -> URL {
+        let h = host.hasPrefix("http") ? host : "http://\(host)"
+        return URL(string: h + path)!
+    }
+
+    private func remember(_ resp: HTTPURLResponse) {
+        for key in ["__RequestVerificationToken", "__RequestVerificationTokenone", "__RequestVerificationTokentwo"] {
+            if let v = resp.value(forHTTPHeaderField: key), !v.isEmpty {
+                pendingTokens.append(contentsOf: v.split(separator: "#").map(String.init).filter { !$0.isEmpty })
+            }
+        }
+        if pendingTokens.count > 8 { pendingTokens.removeFirst(pendingTokens.count - 8) }
+    }
+
+    private func setSessionCookie(_ sesInfo: String) {
+        // SesInfo يجي بشكل SessionID=xxxx
+        let parts = sesInfo.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let u = URL(string: url("/").absoluteString),
+              let c = HTTPCookie(properties: [.domain: u.host ?? host, .path: "/", .name: parts[0], .value: parts[1]]) else { return }
+        session.configuration.httpCookieStorage?.setCookie(c)
+    }
+
+    func getRaw(_ path: String) async throws -> String {
+        var req = URLRequest(url: url(path))
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw RouterError.badResponse }
+        remember(http)
+        guard http.statusCode == 200 else { throw RouterError.http(http.statusCode) }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// GET يرجع قاموس الوسوم، ويرمي خطأ إذا الرد <error>
+    func get(_ path: String) async throws -> [String: String] {
+        let text = try await getRaw(path)
+        let t = MiniXML.tags(text)
+        if text.contains("<error>"), let code = t["code"] { throw RouterError.api(code) }
+        return t
+    }
+
+    /// يجيب توكن جديد: من صفحة home.html (مثل السكربت اللي اشتغل عندك) أو من SesTokInfo
+    private func freshToken() async throws -> String {
+        if let html = try? await getRaw("/html/home.html"),
+           let re = try? NSRegularExpression(pattern: "name=\"csrf_token\" content=\"([^\"]+)\"") {
+            let ns = html as NSString
+            if let last = re.matches(in: html, range: NSRange(location: 0, length: ns.length)).last {
+                return ns.substring(with: last.range(at: 1))
+            }
+        }
+        let t = try await get("/api/webserver/SesTokInfo")
+        if let s = t["SesInfo"] { setSessionCookie(s) }
+        guard let tok = t["TokInfo"] else { throw RouterError.badResponse }
+        return tok
+    }
+
+    @discardableResult
+    func post(_ path: String, _ inner: String, token: String? = nil) async throws -> [String: String] {
+        var req = URLRequest(url: url(path))
+        req.httpMethod = "POST"
+        let tok: String
+        if let token { tok = token } else if !pendingTokens.isEmpty { tok = pendingTokens.removeFirst() } else { tok = try await freshToken() }
+        req.setValue(tok, forHTTPHeaderField: "__RequestVerificationToken")
+        req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><request>" + inner + "</request>").utf8)
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw RouterError.badResponse }
+        remember(http)
+        let text = String(decoding: data, as: UTF8.self)
+        let t = MiniXML.tags(text)
+        if text.contains("<error>"), let code = t["code"] { throw RouterError.api(code) }
+        return t
+    }
+
+    // MARK: - تسجيل الدخول
+
+    func isLoggedIn() async -> Bool {
+        (try? await get("/api/user/state-login"))?["State"] == "0"
+    }
+
+    func login(username: String, password: String) async throws {
+        pendingTokens.removeAll()
+        _ = try? await getRaw("/html/home.html") // يثبت كوكي الجلسة
+        let state = (try? await get("/api/user/state-login")) ?? [:]
+        if state["State"] == "0" { return }
+        // نجرب SCRAM (الفيرموير الجديد) أول، وإذا ما يدعمه نرجع للطريقة القديمة (password_type 4)
+        do {
+            try await scramLogin(username: username, password: password)
+        } catch RouterError.api(let code) where code == "100002" || code == "100006" {
+            try await legacyLogin(username: username, password: password, type: state["password_type"] ?? "4")
+        }
+        if !(await isLoggedIn()) { throw RouterError.loginFailed("الراوتر ما أكّد الدخول") }
+    }
+
+    private func legacyLogin(username: String, password: String, type: String) async throws {
+        let token = try await freshToken()
+        let pass: String
+        if type == "4" {
+            let p1 = Data(sha256Hex(password).utf8).base64EncodedString()
+            pass = Data(sha256Hex(username + p1 + token).utf8).base64EncodedString()
+        } else {
+            pass = Data(password.utf8).base64EncodedString()
+        }
+        try await post("/api/user/login",
+                       "<Username>\(xmlEsc(username))</Username><Password>\(pass)</Password><password_type>\(type)</password_type>",
+                       token: token)
+    }
+
+    private func scramLogin(username: String, password: String) async throws {
+        var nonceBytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, 32, &nonceBytes)
+        let firstNonce = nonceBytes.map { String(format: "%02x", $0) }.joined()
+        let token = try await freshToken()
+        let ch = try await post("/api/user/challenge_login",
+                                "<username>\(xmlEsc(username))</username><firstnonce>\(firstNonce)</firstnonce><mode>1</mode>",
+                                token: token)
+        guard let saltHex = ch["salt"], let itStr = ch["iterations"], let iterations = Int(itStr),
+              let serverNonce = ch["servernonce"], let salt = Data(hex: saltHex) else { throw RouterError.badResponse }
+        let salted = pbkdf2SHA256(password: password, salt: salt, iterations: iterations, length: 32)
+        let clientKey = Data(HMAC<SHA256>.authenticationCode(for: salted, using: SymmetricKey(data: Data("Client Key".utf8))))
+        let storedKey = Data(SHA256.hash(data: clientKey))
+        let authMsg = "\(firstNonce),\(serverNonce),\(serverNonce)"
+        let signature = Data(HMAC<SHA256>.authenticationCode(for: Data(authMsg.utf8), using: SymmetricKey(data: storedKey)))
+        let proof = zip(clientKey, signature).map { $0 ^ $1 }.map { String(format: "%02x", $0) }.joined()
+        try await post("/api/user/authentication_login",
+                       "<clientproof>\(proof)</clientproof><finalnonce>\(serverNonce)</finalnonce>")
+    }
+
+    // MARK: - أوامر
+
+    func setBands(lteMaskHex: String, force4G: Bool) async throws {
+        let cur = try await get("/api/net/net-mode")
+        var mode = cur["NetworkMode"] ?? "00"
+        if force4G { mode = "03" } else if mode == "03" { mode = "00" }
+        let nb = cur["NetworkBand"] ?? "3FFFFFFF"
+        try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(nb)</NetworkBand><LTEBand>\(lteMaskHex)</LTEBand>", token: try await freshToken())
+    }
+
+    // MARK: - أدوات تشفير
+
+    private func sha256Hex(_ s: String) -> String {
+        SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func pbkdf2SHA256(password: String, salt: Data, iterations: Int, length: Int) -> Data {
+        var out = [UInt8](repeating: 0, count: length)
+        let pw = Array(password.utf8)
+        salt.withUnsafeBytes { saltPtr in
+            _ = CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2),
+                                     password, pw.count,
+                                     saltPtr.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                                     CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                                     UInt32(iterations), &out, length)
+        }
+        return Data(out)
+    }
+
+    private func xmlEsc(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+    }
+}
+
+extension Data {
+    init?(hex: String) {
+        var bytes = [UInt8]()
+        var idx = hex.startIndex
+        while idx < hex.endIndex {
+            let next = hex.index(idx, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
+            guard let b = UInt8(hex[idx..<next], radix: 16) else { return nil }
+            bytes.append(b)
+            idx = next
+        }
+        self.init(bytes)
+    }
+}

@@ -1,0 +1,381 @@
+import SwiftUI
+
+@main
+struct ABUREMASRouterApp: App {
+    @StateObject private var store = RouterStore()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+                .onChange(of: phase) { p in
+                    if p == .active { store.start() } else { store.stop() }
+                }
+        }
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var store: RouterStore
+    var body: some View {
+        TabView {
+            NavigationStack { DashboardView() }
+                .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }
+            NavigationStack { SettingsView() }
+                .tabItem { Label("الإعدادات", systemImage: "gearshape") }
+        }
+        .tint(Color(red: 0.36, green: 0.75, blue: 0.27))
+        .onAppear { store.start() }
+    }
+}
+
+// MARK: - مكونات
+
+struct Pill: View {
+    let text: String
+    var color: Color
+    var body: some View {
+        Text(text)
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .foregroundStyle(.black)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 9).fill(color))
+    }
+}
+
+struct Tile<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity).padding(.vertical, 7)
+                .background(Color(red: 0.29, green: 0.50, blue: 0.78))
+            content
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(6)
+                .background(Color(white: 0.30))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.black.opacity(0.6), lineWidth: 1))
+    }
+}
+
+struct MetricTile: View {
+    let title: String
+    let kind: String
+    let value: String?
+    var body: some View {
+        let p = Fmt.percent(kind, value)
+        let g = Fmt.grade(p)
+        Tile(title: title) {
+            HStack(spacing: 6) {
+                Pill(text: value ?? "-", color: g.color)
+                Pill(text: p.map { "\($0)% \(g.label)" } ?? "-", color: g.color)
+            }
+        }
+    }
+}
+
+struct SignalBars: View {
+    let level: Int
+    let colors: [Color]
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(0..<5, id: \.self) { i in
+                Capsule()
+                    .fill(i < level ? colors[i] : Color.white.opacity(0.15))
+                    .frame(width: 10, height: CGFloat(14 + i * 7))
+            }
+        }
+    }
+
+    static func level(_ rsrp: String?) -> Int {
+        guard let v = Fmt.num(rsrp) else { return 0 }
+        return v >= -85 ? 5 : v >= -95 ? 4 : v >= -105 ? 3 : v >= -115 ? 2 : 1
+    }
+}
+
+// MARK: - لوحة الإشارة
+
+struct DashboardView: View {
+    @EnvironmentObject var store: RouterStore
+    private let cols2 = [GridItem(.adaptive(minimum: 160), spacing: 8)]
+    private let cols3 = [GridItem(.adaptive(minimum: 110), spacing: 8)]
+
+    var body: some View {
+        let sn = store.snap
+        let sig = sn.signal
+        ScrollView {
+            VStack(spacing: 10) {
+                if let m = store.message {
+                    Text(m).font(.callout.bold()).frame(maxWidth: .infinity).padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : Color.red.opacity(0.35)))
+                }
+                header(sn)
+                statusStrip(sn)
+
+                LazyVGrid(columns: cols3, spacing: 8) {
+                    Tile(title: "PCI") { Text(sn.s("pci") ?? "-").bold() }
+                    Tile(title: "CELL ID") { Text(sn.s("cell_id") ?? "-").bold().minimumScaleFactor(0.6) }
+                    Tile(title: "eNBID/Cell") { Text(enb(sn.s("cell_id"))).bold() }
+                    Tile(title: "Mode") { Pill(text: mode(sn), color: sn.hasNR ? Color.purple : Grade.excellent.color) }
+                    Tile(title: "TAC") { Text(sn.s("tac") ?? sn.s("lac") ?? "-").bold() }
+                    Tile(title: "Antenna") { Pill(text: sn.antenna, color: sn.antenna == "External" ? Grade.excellent.color : Color(red: 0.25, green: 0.3, blue: 0.9)) }
+                }
+
+                LazyVGrid(columns: cols2, spacing: 8) {
+                    MetricTile(title: "RSSI", kind: "rssi", value: sn.s("rssi"))
+                    MetricTile(title: "4G-RSRP", kind: "rsrp", value: sn.s("rsrp"))
+                    MetricTile(title: "4G-RSRQ", kind: "rsrq", value: sn.s("rsrq"))
+                    MetricTile(title: "4G-SINR", kind: "sinr", value: sn.s("sinr"))
+                }
+
+                Tile(title: "4G-TXPower") {
+                    Pill(text: sn.s("txpower").map { $0.replacingOccurrences(of: "dBm", with: "").replacingOccurrences(of: " ", with: ", ").replacingOccurrences(of: ":", with: ": ") } ?? "-", color: Grade.excellent.color)
+                }
+
+                let mcs = Fmt.carrierValues(sig, match: "mcs")
+                let tbs = Fmt.carrierValues(sig, match: "tbs")
+                LazyVGrid(columns: cols2, spacing: 8) {
+                    Tile(title: "4G-MCS") { carrierRow(mcs, max: 28) }
+                    Tile(title: "4G-TBS") { carrierRow(tbs, max: 26) }
+                    Tile(title: "QAM") {
+                        let dl = mcs.filter { $0.0.contains("⇓") }.map(\.1).max()
+                        let ul = mcs.filter { $0.0.contains("⇑") }.map(\.1).max()
+                        HStack(spacing: 6) { qamPill(Fmt.qamDL(dl)); qamPill(Fmt.qamUL(ul)) }
+                    }
+                    Tile(title: "CQI") {
+                        HStack(spacing: 6) {
+                            ForEach(["cqi0", "cqi1"], id: \.self) { k in
+                                let v = Fmt.num(sn.s(k))
+                                Pill(text: v.map { String(Int($0)) } ?? " ", color: v == nil ? .black : (v! >= 10 ? Grade.veryGood.color : v! >= 7 ? Grade.middle.color : Grade.bad.color))
+                            }
+                        }
+                    }
+                }
+
+                LazyVGrid(columns: cols2, spacing: 8) {
+                    Tile(title: "Frequency") { Pill(text: freq(sn), color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                    Tile(title: "4G-Frequency") { Pill(text: "DL: \(sn.s("ltedlfreq") ?? "-") UL: \(sn.s("lteulfreq") ?? "-")", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                    Tile(title: "4G-DL/UL BW") { Pill(text: bw(sn), color: Grade.excellent.color) }
+                    Tile(title: "4G-EARFCN") { Pill(text: (sn.s("earfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("5G NR (N78)").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                    if sn.hasNR {
+                        LazyVGrid(columns: cols2, spacing: 8) {
+                            MetricTile(title: "5G-RSRP", kind: "rsrp", value: sn.s("nrrsrp"))
+                            MetricTile(title: "5G-RSRQ", kind: "rsrq", value: sn.s("nrrsrq"))
+                            MetricTile(title: "5G-SINR", kind: "sinr", value: sn.s("nrsinr"))
+                        }
+                    } else {
+                        Text("الـ5G غير متصل حالياً").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(10)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                    }
+                }
+
+                NavigationLink { RawDataView() } label: {
+                    Label("البيانات الخام من الراوتر", systemImage: "doc.text.magnifyingglass").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .padding(.top, 4)
+            }
+            .padding(10)
+        }
+        .refreshable { await store.refresh() }
+        .navigationTitle("ABUREMAS Router")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Circle().fill(store.connected ? Color.green : Color.red).frame(width: 10, height: 10)
+            }
+        }
+    }
+
+    // الهيدر: المشغّل والدولة ونوع الشبكة والسرعة
+    @ViewBuilder func header(_ sn: Snapshot) -> some View {
+        let pn = sn.plmn["Numeric"] ?? sn.s("plmn") ?? ""
+        let op = sn.plmn["ShortName"] ?? sn.plmn["FullName"] ?? Fmt.operators[pn] ?? "-"
+        let typ = sn.status["CurrentNetworkTypeEx"]
+        let lt = sn.hasNR ? "NR NSA (5G)" : typ == "1011" ? "LTE CA (4G+)" : typ == "101" ? "LTE (4G)" : "LTE"
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom) {
+                VStack(spacing: 4) {
+                    SignalBars(level: SignalBars.level(sn.s("rsrp")), colors: [.red, .orange, .yellow, Color(red: 0.55, green: 0.76, blue: 0.29), .green])
+                    Text("\(lt) B\(sn.s("band") ?? "-")").font(.caption.bold()).foregroundStyle(.red)
+                }
+                Spacer()
+                VStack(spacing: 4) {
+                    Text(op).font(.title3.bold()).foregroundStyle(.yellow)
+                    Text(pn).font(.caption).foregroundStyle(.cyan)
+                    Text(Fmt.countries[String(pn.prefix(3))] ?? "").font(.subheadline.bold()).foregroundStyle(.yellow)
+                }
+                Spacer()
+                VStack(spacing: 4) {
+                    SignalBars(level: sn.hasNR ? SignalBars.level(sn.s("nrrsrp")) : 0, colors: Array(repeating: Color(red: 0.81, green: 0.91, blue: 1), count: 5))
+                    Text("5G").font(.caption.bold()).foregroundStyle(.red)
+                }
+            }
+            HStack {
+                Label(Fmt.mbps(sn.traffic["CurrentDownloadRate"]), systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
+                Spacer()
+                Text("Mbps").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Label(Fmt.mbps(sn.traffic["CurrentUploadRate"]), systemImage: "arrow.up.circle.fill").foregroundStyle(.cyan)
+            }
+            .font(.title3.monospacedDigit().bold())
+            Text("NetMode: \(sn.netMode["NetworkMode"] ?? "-")  LTEBand: \(sn.netMode["LTEBand"] ?? "-")  Mode: \(sn.s("mode") ?? "-")")
+                .font(.caption2.monospaced()).foregroundStyle(.red.opacity(0.9))
+        }
+        .padding(12)
+        .background(LinearGradient(colors: [Color(red: 0.04, green: 0.04, blue: 0.09), Color(red: 0.17, green: 0.17, blue: 0.29), Color(red: 0.04, green: 0.04, blue: 0.09)], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    @ViewBuilder func statusStrip(_ sn: Snapshot) -> some View {
+        let st = sn.status
+        let conn = st["ConnectionStatus"] == "901" ? "Connected" : st["ConnectionStatus"] == "902" ? "Disconnected" : st["ConnectionStatus"]
+        let dns = st["PrimaryDns"].map { $0 + (st["SecondaryDns"].map { " / " + $0 } ?? "") }
+        let parts = [sn.info["DeviceName"], sn.info["SoftwareVersion"], conn, Fmt.duration(sn.traffic["CurrentConnectTime"]), st["WanIPAddress"], dns].compactMap { $0 }
+        let lb = sn.netMode["LTEBand"]
+        VStack(spacing: 0) {
+            Text(parts.map { "( \($0) )" }.joined(separator: " "))
+                .font(.caption.bold()).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity).padding(8)
+                .background(conn == "Disconnected" ? Grade.bad.color : Color(red: 0.23, green: 0.51, blue: 0.15))
+            Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "Auto" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: " + ") + (sn.netMode["NetworkMode"] == "03" ? " · Force 4G" : ""))
+                .font(.headline).frame(maxWidth: .infinity).padding(8)
+                .background(Color(red: 0.49, green: 0.14, blue: 0.09))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    @ViewBuilder func carrierRow(_ items: [(String, Int)], max: Int) -> some View {
+        if items.isEmpty { Text("-").foregroundStyle(.secondary) }
+        else {
+            HStack(spacing: 6) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                    let p = Double(it.1) / Double(max)
+                    let c: Color = p >= 0.66 ? Grade.veryGood.color : p >= 0.33 ? Grade.good.color : Color(red: 0.54, green: 0.1, blue: 0.07)
+                    Text(it.0).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [c, .black], startPoint: .leading, endPoint: .trailing)))
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+
+    func qamPill(_ q: String) -> some View {
+        Pill(text: q, color: q == "QPSK" ? Color.orange : q == "16QAM" ? Grade.middle.color : q == "-" ? Grade.none.color : Grade.veryGood.color)
+    }
+
+    func enb(_ cid: String?) -> String {
+        guard let c = cid, let v = Int(c) else { return "-" }
+        return "\(v / 256)/\(v % 256)"
+    }
+
+    func mode(_ sn: Snapshot) -> String {
+        if sn.hasNR { return "5G" }
+        switch sn.s("mode") { case "7": return "4G"; case "2": return "3G"; case "0": return "2G"; default: return sn.s("mode") ?? "-" }
+    }
+
+    func freq(_ sn: Snapshot) -> String {
+        func mhz(_ s: String?) -> String {
+            guard let v = Fmt.num(s) else { return "-" }
+            let m = v > 100_000 ? v / 1000 : v
+            return m.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(m))MHz" : String(format: "%.1fMHz", m)
+        }
+        if sn.s("dlfrequency") != nil { return "DL: \(mhz(sn.s("dlfrequency"))) UL: \(mhz(sn.s("ulfrequency")))" }
+        if let d = Fmt.num(sn.s("ltedlfreq")) { return "DL: \(d / 10)MHz UL: \((Fmt.num(sn.s("lteulfreq")) ?? 0) / 10)MHz" }
+        return "-"
+    }
+
+    func bw(_ sn: Snapshot) -> String {
+        guard let dl = sn.s("dlbandwidth") else { return "-" }
+        let p = Fmt.num(dl).map { " (\(Int(min(100, $0 / 20 * 100)))%)" } ?? ""
+        return "\(dl)/\(sn.s("ulbandwidth") ?? "-")\(p)"
+    }
+}
+
+// MARK: - البيانات الخام (عشان نعرف أسماء الحقول في الفيرموير حقك)
+
+struct RawDataView: View {
+    @EnvironmentObject var store: RouterStore
+    var body: some View {
+        List {
+            Section("Signal") { rows(store.snap.signal) }
+            Section("Status") { rows(store.snap.status) }
+            Section("Net mode") { rows(store.snap.netMode) }
+            Section("Device") { rows(store.snap.info.filter { !["Imei", "Imsi", "Iccid", "SerialNumber", "Msisdn"].contains($0.key) }) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .navigationTitle("البيانات الخام")
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                ShareLink(item: store.snap.signal.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }.joined(separator: "\n")) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder func rows(_ d: [String: String]) -> some View {
+        ForEach(d.keys.sorted(), id: \.self) { k in
+            HStack { Text(k).font(.caption.monospaced()); Spacer(); Text(d[k] ?? "").font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+        }
+    }
+}
+
+// MARK: - الإعدادات
+
+struct SettingsView: View {
+    @EnvironmentObject var store: RouterStore
+    @State private var pass = ""
+    @State private var result: String? = nil
+    @State private var testing = false
+
+    var body: some View {
+        Form {
+            Section("الراوتر") {
+                TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("كلمة المرور", text: $pass)
+            }
+            Section {
+                Button {
+                    store.password = pass
+                    testing = true
+                    Task { result = await store.testLogin(); testing = false }
+                } label: {
+                    HStack { Text("حفظ وتسجيل الدخول"); Spacer(); if testing { ProgressView() } }
+                }
+                if let r = result { Text(r).font(.callout) }
+            } footer: {
+                Text("كلمة المرور تنحفظ في Keychain على جهازك بس، وما تطلع برا شبكتك.")
+            }
+            Section("التحديث") {
+                Picker("كل", selection: $store.interval) {
+                    Text("1 ثانية").tag(1.0); Text("2 ثانية").tag(2.0); Text("3 ثواني").tag(3.0); Text("5 ثواني").tag(5.0)
+                }
+            }
+            Section("عن التطبيق") {
+                LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
+                LabeledContent("المطوّر", value: "ABUREMAS")
+            }
+        }
+        .navigationTitle("الإعدادات")
+        .onAppear { pass = store.password }
+    }
+}
