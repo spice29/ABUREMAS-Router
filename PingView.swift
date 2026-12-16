@@ -3,7 +3,7 @@ import Network
 
 /// قياس البنق عن طريق زمن فتح اتصال TCP (iOS ما يسمح بـ ICMP للتطبيقات العادية)
 enum TCPPing {
-    static func measure(host: String, port: UInt16, timeout: Double = 3) async -> Double? {
+    static func measure(host: String, port: UInt16, timeout: Double = 4) async -> Double? {
         await withCheckedContinuation { (cont: CheckedContinuation<Double?, Never>) in
             let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port) ?? 443, using: .tcp)
             let start = DispatchTime.now()
@@ -22,9 +22,7 @@ enum TCPPing {
                     finish(Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000)
                 case .failed, .cancelled:
                     finish(nil)
-                case .waiting:
-                    finish(nil)
-                default: break
+                default: break   // .waiting/.preparing: نخليه يكمل لين المهلة
                 }
             }
             conn.start(queue: .global(qos: .userInitiated))
@@ -60,10 +58,10 @@ final class PingModel: ObservableObject {
         ]
     }
 
-    func run(router: String, rounds: Int = 4) async {
+    /// يقيس نفس القائمة اللي على الشاشة (نفس المعرّفات) عشان النتايج تطلع تحت كل سيرفر
+    func run(list: [PingTarget], rounds: Int = 4) async {
         running = true
         results = [:]
-        let list = targets(router: router)
         for t in list { results[t.id] = [] }
         for _ in 0..<rounds {
             await withTaskGroup(of: (UUID, Double?).self) { g in
@@ -84,8 +82,9 @@ struct PingView: View {
         List {
             Section {
                 Button {
-                    targets = model.targets(router: store.host)
-                    Task { await model.run(router: store.host) }
+                    let list = model.targets(router: store.host)
+                    targets = list
+                    Task { await model.run(list: list) }
                 } label: {
                     HStack {
                         Label(model.running ? "جاري القياس..." : "ابدأ القياس", systemImage: "speedometer")

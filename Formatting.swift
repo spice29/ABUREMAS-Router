@@ -120,3 +120,36 @@ enum Fmt {
     static let countries = ["420": "Kingdom Saudi Arabia", "424": "United Arab Emirates", "415": "Lebanon", "416": "Jordan",
                             "419": "Kuwait", "422": "Oman", "426": "Bahrain", "427": "Qatar"]
 }
+
+// MARK: - مقاييس الإشارة المهمة وحدودها (عدّل الأرقام من هنا)
+
+struct MetricSpec {
+    let key: String          // اسم الحقل في الراوتر
+    let title: String        // العنوان
+    let unit: String
+    /// الحدود من الأعلى للأقل: [ممتاز، جيد جداً، جيد، متوسط] — أقل من آخر رقم = ضعيف
+    let limits: [Double]
+
+    static let rsrp = MetricSpec(key: "rsrp", title: "RSRP", unit: "dBm", limits: [-80, -90, -100, -110])
+    static let sinr = MetricSpec(key: "sinr", title: "SINR", unit: "dB", limits: [20, 13, 5, 0])
+    static let rsrq = MetricSpec(key: "rsrq", title: "RSRQ", unit: "dB", limits: [-10, -12, -15, -20])
+    static let rssi = MetricSpec(key: "rssi", title: "RSSI", unit: "dBm", limits: [-65, -75, -85, -95])
+
+    func level(_ v: Double?) -> Int {   // 0 ممتاز ... 4 ضعيف، -1 ما فيه قيمة
+        guard let v else { return -1 }
+        for (i, l) in limits.enumerated() where v >= l { return i }
+        return 4
+    }
+
+    static let labels = ["ممتاز", "جيد جداً", "جيد", "متوسط", "ضعيف"]
+    static let colors: [Color] = [
+        Color(red: 0.00, green: 0.90, blue: 0.46),   // أخضر فاقع
+        Color(red: 0.46, green: 1.00, blue: 0.01),   // ليموني
+        Color(red: 1.00, green: 0.84, blue: 0.00),   // أصفر
+        Color(red: 1.00, green: 0.57, blue: 0.00),   // برتقالي
+        Color(red: 1.00, green: 0.09, blue: 0.27),   // أحمر
+    ]
+
+    /// نص الحد الممتاز، مثل "ممتاز: أعلى من -80"
+    var hint: String { "ممتاز ≥ \(Int(limits[0])) · ضعيف < \(Int(limits[3]))" }
+}

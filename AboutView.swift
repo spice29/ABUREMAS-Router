@@ -31,7 +31,6 @@ struct DeveloperProfile: Identifiable {
             colors: [Color(red: 0.16, green: 0.72, blue: 0.95), Color(red: 0.36, green: 0.30, blue: 0.95)],
             socials: [
                 SocialLink(name: "X", handle: "@mofarih", url: "https://x.com/mofarih", glyph: "𝕏", symbol: nil, color: .black),
-                SocialLink(name: "GitHub", handle: "spice29", url: "https://github.com/spice29", glyph: "", symbol: "chevron.left.forwardslash.chevron.right", color: Color(white: 0.18)),
             ]),
         DeveloperProfile(
             name: "عادل",
@@ -53,6 +52,7 @@ struct ChangelogEntry: Identifiable {
     let items: [String]
 
     static let all: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.7", items: ["مربعات الإشارة المهمة بألوان واضحة وحدود كل قيمة", "تصليح قياس البنق (العالمي والألعاب)", "تحسين شكل صفحة عن التطبيق"]),
         ChangelogEntry(version: "1.6.1", items: ["تجديد الجلسة تلقائياً إذا الراوتر رفض التوكن (خطأ 125003) بعد أوامر كثيرة"]),
         ChangelogEntry(version: "1.6", items: ["صفحة عن التطبيق الجديدة بالكامل", "ملفات المطوّرين وحساباتهم", "أدوات المطوّرين المخفية (مستكشف الـAPI وسجل الطلبات)", "سجل التحديثات"]),
         ChangelogEntry(version: "1.5", items: ["إخلاء المسؤولية وشروط الاستخدام وسياسة الخصوصية", "موافقة على الشروط أول مرة", "تسجيل الدخول يجرب الطريقتين ويتذكر الناجحة", "زر إظهار كلمة المرور"]),
@@ -115,11 +115,9 @@ struct AboutView: View {
                     Divider().opacity(0.3)
                     linkRow("بلّغ عن مشكلة أو اقترح ميزة", "bubble.left.and.exclamationmark.bubble.right", .pink, "https://x.com/mofarih")
                     Divider().opacity(0.3)
-                    ShareLink(item: URL(string: "https://github.com/spice29/ABUREMAS-Router")!, message: Text("جرّب ABUREMAS Router لإدارة راوتر 4G/5G")) {
+                    ShareLink(item: "جرّب تطبيق Cellix من أبو ريماس لإدارة راوتر 4G/5G: لوحة إشارة، قفل باندات، وتحسين ذكي 📶") {
                         rowLabel("شارك التطبيق مع أحد", "square.and.arrow.up", .blue)
                     }
-                    Divider().opacity(0.3)
-                    linkRow("صفحة المشروع على GitHub", "chevron.left.forwardslash.chevron.right", .gray, "https://github.com/spice29/ABUREMAS-Router")
                     Divider().opacity(0.3)
                     actionRow("اعرض شاشة الترحيب مرة ثانية", "sparkles", .yellow) {
                         UserDefaults.standard.set(false, forKey: "onboarded")
@@ -134,13 +132,6 @@ struct AboutView: View {
                         actionRow("إخفاء أدوات المطوّرين", "eye.slash", .gray) { devMode = false; taps = 0 }
                     }
                 }
-
-                sectionTitle("🙏 شكر وتقدير")
-                Text("فكرة لوحة الإشارة مستوحاة من سكربتات مجتمع الراوترات، مثل HW Manager (Miononno) وتعديل @REMiX_KSA. شكراً لكل من شارك معرفته.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
 
                 footer
             }
@@ -170,14 +161,23 @@ struct AboutView: View {
         VStack(spacing: 12) {
             Image("AppLogo")
                 .resizable().scaledToFit()
-                .frame(width: 128, height: 128)
-                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                .shadow(color: .cyan.opacity(0.45), radius: 24, y: 6)
+                .frame(width: 120, height: 120)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                .shadow(color: Color(red: 0.30, green: 0.85, blue: 1.0).opacity(0.40), radius: 22, x: -8, y: 6)
+                .shadow(color: Color(red: 1.0, green: 0.70, blue: 0.30).opacity(0.30), radius: 22, x: 8, y: 6)
                 .padding(.top, 8)
-            Text(verbatim: "ABUREMAS Router").font(.title.bold())
+            VStack(spacing: 2) {
+                Text("أبو ريماس")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text(verbatim: "Cellix")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(LinearGradient(colors: [Color(red: 0.30, green: 0.85, blue: 1.0), Color(red: 1.0, green: 0.70, blue: 0.30)], startPoint: .leading, endPoint: .trailing))
+            }
             Text("راقب إشارة راوترك، واقفل الباندات، وخلّ التحسين الذكي يختار لك الأفضل.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
             HStack(spacing: 8) {
                 badge(verbatim: "v\(version)", color: .green)
                 badge(verbatim: "Build \(build)", color: .gray)
@@ -190,9 +190,9 @@ struct AboutView: View {
         .padding(.vertical, 18)
         .background(
             RoundedRectangle(cornerRadius: 26)
-                .fill(LinearGradient(colors: [Color(red: 0.07, green: 0.13, blue: 0.24), Color(red: 0.04, green: 0.06, blue: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(LinearGradient(colors: [Color(red: 0.05, green: 0.16, blue: 0.24), Color(red: 0.06, green: 0.07, blue: 0.13), Color(red: 0.20, green: 0.11, blue: 0.05)], startPoint: .topLeading, endPoint: .bottomTrailing))
         )
-        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.cyan.opacity(0.18), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(LinearGradient(colors: [Color.cyan.opacity(0.35), Color.orange.opacity(0.35)], startPoint: .leading, endPoint: .trailing), lineWidth: 1))
     }
 
     private var changelogCard: some View {
@@ -219,8 +219,8 @@ struct AboutView: View {
 
     private var footer: some View {
         VStack(spacing: 6) {
-            Text("صُنع بـ ❤️ في السعودية 🇸🇦").font(.footnote.bold())
-            Text(verbatim: "© 2026 ABUREMAS — All rights reserved").font(.caption2).foregroundStyle(.secondary)
+            Text("صُنع بـ ❤️ في السعودية 🇸🇦").font(.system(size: 14, weight: .bold, design: .rounded))
+            Text(verbatim: "Cellix © 2026 ABUREMAS — All rights reserved").font(.caption2).foregroundStyle(.secondary)
             Text("تطبيق مستقل، وما له علاقة رسمية بـ Huawei أو أي شركة اتصالات.")
                 .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
@@ -231,7 +231,10 @@ struct AboutView: View {
     // MARK: مساعدات التصميم
 
     private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+        Text(t)
+            .font(.system(size: 19, weight: .bold, design: .rounded))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6).padding(.horizontal, 4)
     }
 
     private func badge(verbatim t: String, color: Color) -> some View {
@@ -244,18 +247,19 @@ struct AboutView: View {
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     private func rowLabel(_ title: String, _ icon: String, _ color: Color) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 32, height: 32).background(RoundedRectangle(cornerRadius: 8).fill(color.gradient))
-            Text(title).foregroundStyle(.primary)
+            Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(.primary)
             Spacer()
             Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 13)
         .contentShape(Rectangle())
     }
 
@@ -318,12 +322,12 @@ struct DeveloperCard: View {
                     .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1.5))
                     .shadow(color: dev.colors.first?.opacity(0.5) ?? .clear, radius: 10)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(dev.name).font(.title3.bold())
-                    Text(dev.role).font(.caption.bold()).foregroundStyle(dev.colors.first ?? .secondary)
+                    Text(dev.name).font(.system(size: 21, weight: .bold, design: .rounded))
+                    Text(dev.role).font(.system(size: 13, weight: .semibold)).foregroundStyle(dev.colors.first ?? .secondary)
                 }
                 Spacer()
             }
-            Text(dev.bio).font(.callout).foregroundStyle(.secondary)
+            Text(dev.bio).font(.system(size: 15)).foregroundStyle(.secondary).lineSpacing(3)
             HStack(spacing: 10) {
                 ForEach(dev.socials) { s in
                     Link(destination: URL(string: s.url)!) {
@@ -362,11 +366,12 @@ struct FeatureTile: View {
     let text: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon).font(.title3.bold()).foregroundStyle(color)
-            Text(title).font(.subheadline.bold())
-            Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).font(.system(size: 22, weight: .bold)).foregroundStyle(color)
+                .frame(width: 40, height: 40).background(Circle().fill(color.opacity(0.15)))
+            Text(title).font(.system(size: 16, weight: .bold, design: .rounded))
+            Text(text).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16).fill(color.opacity(0.10)))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.25), lineWidth: 1))

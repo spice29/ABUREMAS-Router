@@ -140,6 +140,7 @@ struct DashboardView: View {
                         .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : Color.red.opacity(0.35)))
                 }
                 header(sn)
+                KeyMetricsSection(sn: sn)
                 statusStrip(sn)
                 HistoryChart(points: store.history)
 
@@ -503,5 +504,76 @@ struct XLogo: View {
             .frame(width: 30, height: 30)
             .background(Circle().fill(Color.black))
             .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+    }
+}
+
+// MARK: - المربعات المهمة (أكبر وبألوان فاقعة)
+
+struct KeyMetricsSection: View {
+    let sn: Snapshot
+    private let cols = [GridItem(.adaptive(minimum: 160), spacing: 10)]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("أهم القراءات").font(.system(size: 17, weight: .bold, design: .rounded))
+            LazyVGrid(columns: cols, spacing: 10) {
+                KeyMetricCard(spec: .rsrp, tag: "4G", raw: sn.s("rsrp"))
+                KeyMetricCard(spec: .sinr, tag: "4G", raw: sn.s("sinr"))
+                KeyMetricCard(spec: .rsrq, tag: "4G", raw: sn.s("rsrq"))
+                KeyMetricCard(spec: .rssi, tag: "4G", raw: sn.s("rssi"))
+                if sn.hasNR {
+                    KeyMetricCard(spec: .rsrp, tag: "5G", raw: sn.s("nrrsrp"))
+                    KeyMetricCard(spec: .sinr, tag: "5G", raw: sn.s("nrsinr"))
+                    KeyMetricCard(spec: .rsrq, tag: "5G", raw: sn.s("nrrsrq"))
+                }
+            }
+        }
+    }
+}
+
+struct KeyMetricCard: View {
+    let spec: MetricSpec
+    let tag: String
+    let raw: String?
+
+    var body: some View {
+        let v = Fmt.num(raw)
+        let lvl = spec.level(v)
+        let color = lvl < 0 ? Color.gray : MetricSpec.colors[lvl]
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(verbatim: spec.title).font(.system(size: 15, weight: .heavy, design: .rounded))
+                Text(verbatim: tag).font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(tag == "5G" ? Color.purple : Color.blue))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(lvl < 0 ? "-" : MetricSpec.labels[lvl])
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.black.opacity(0.35)))
+                    .foregroundStyle(color)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: v.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String(format: "%.1f", $0) } ?? "--")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(color)
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                Text(verbatim: spec.unit).font(.system(size: 14, weight: .bold)).foregroundStyle(.secondary)
+            }
+            // شريط المستوى: 5 أجزاء
+            HStack(spacing: 3) {
+                ForEach(0..<5, id: \.self) { i in
+                    Capsule().fill(lvl >= 0 && i <= 4 - lvl ? color : Color.white.opacity(0.12)).frame(height: 6)
+                }
+            }
+            Text(verbatim: spec.hint).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(LinearGradient(colors: [color.opacity(0.22), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(color.opacity(0.9), lineWidth: 2))
     }
 }
