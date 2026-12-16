@@ -18,6 +18,7 @@ jobs:
         run: |
           mkdir -p Sources
           mv *.swift Sources/
+          if [ -d Assets.xcassets ]; then mv Assets.xcassets Sources/; fi
           xcodegen generate
 
       - name: Build and package (unsigned)

@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Security
+import Network
 
 /// تخزين كلمة المرور في Keychain (مو في UserDefaults)
 enum Keychain {
@@ -71,6 +72,10 @@ final class RouterStore: ObservableObject {
     @Published var busy = false
     @Published var history: [(Date, Double?, Double?)] = []  // RSRP و SINR
     @Published var backups: [RouterBackup] = []
+    @Published var issue: ConnectionIssue? = nil
+    @Published var tab: Int = 0
+    @Published var onWiFi = true
+    private let pathMonitor = NWPathMonitor()
 
     private var client: HuaweiClient
     private var loop: Task<Void, Never>? = nil
@@ -84,6 +89,11 @@ final class RouterStore: ObservableObject {
     init() {
         client = HuaweiClient(host: UserDefaults.standard.string(forKey: "host") ?? "192.168.8.1")
         if let d = UserDefaults.standard.data(forKey: "backups"), let b = try? JSONDecoder().decode([RouterBackup].self, from: d) { backups = b }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let wifi = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+            Task { @MainActor in self?.onWiFi = wifi }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "path"))
     }
 
     private func saveBackups() {
@@ -175,11 +185,12 @@ final class RouterStore: ObservableObject {
             history.append((Date(), Fmt.num(n.s("rsrp")), Fmt.num(n.s("sinr"))))
             if history.count > 180 { history.removeFirst(history.count - 180) }
             connected = true
+            issue = nil
             if message?.hasPrefix("⚠️") == true { message = nil }
             tick += 1
         } catch {
             connected = false
-            message = "⚠️ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            issue = ConnectionIssue.from(error, onWiFi: onWiFi, host: host)
         }
     }
 

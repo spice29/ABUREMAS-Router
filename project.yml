@@ -14,8 +14,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: ABUREMAS Router
-        CFBundleShortVersionString: "1.3.1"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.4"
+        CFBundleVersion: "7"
         CFBundleDevelopmentRegion: ar
         NSLocalNetworkUsageDescription: للاتصال بالراوتر في شبكتك المحلية وقراءة الإشارة
         NSAppTransportSecurity:
@@ -34,4 +34,5 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.spice29.aburemasrouter
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"

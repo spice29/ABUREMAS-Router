@@ -21,21 +21,25 @@ struct ABUREMASRouterApp: App {
 
 struct RootView: View {
     @EnvironmentObject var store: RouterStore
+    @AppStorage("onboarded") private var onboarded = false
     var body: some View {
-        TabView {
+        TabView(selection: $store.tab) {
             NavigationStack { DashboardView() }
-                .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }
+                .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }.tag(0)
             NavigationStack { BandsView() }
-                .tabItem { Label("الباندات", systemImage: "dot.radiowaves.left.and.right") }
+                .tabItem { Label("الباندات", systemImage: "dot.radiowaves.left.and.right") }.tag(1)
             NavigationStack { OptimizeView() }
-                .tabItem { Label("التحسين", systemImage: "wand.and.stars") }
+                .tabItem { Label("التحسين", systemImage: "wand.and.stars") }.tag(2)
             NavigationStack { PingView() }
-                .tabItem { Label("البنق", systemImage: "speedometer") }
+                .tabItem { Label("البنق", systemImage: "speedometer") }.tag(3)
             NavigationStack { SettingsView() }
-                .tabItem { Label("الإعدادات", systemImage: "gearshape") }
+                .tabItem { Label("الإعدادات", systemImage: "gearshape") }.tag(4)
         }
         .tint(Color(red: 0.36, green: 0.75, blue: 0.27))
         .onAppear { store.start() }
+        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
+            OnboardingView().environmentObject(store)
+        }
     }
 }
 
@@ -122,7 +126,10 @@ struct DashboardView: View {
         let sig = sn.signal
         ScrollView {
             VStack(spacing: 10) {
-                if let m = store.message {
+                if let issue = store.issue, !store.connected {
+                    IssueCard(issue: issue)
+                }
+                if let m = store.message, !m.hasPrefix("⚠️") {
                     Text(m).font(.callout.bold()).frame(maxWidth: .infinity).padding(10)
                         .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : Color.red.opacity(0.35)))
                 }
@@ -401,6 +408,12 @@ struct SettingsView: View {
                 LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
                 DeveloperRow(role: "المطوّر", name: "أبو ريماس", handle: "mofarih")
                 DeveloperRow(role: "المطوّر", name: "عادل", handle: "adel__199")
+                Link(destination: URL(string: "https://github.com/spice29/ABUREMAS-Router/blob/main/PRIVACY.md")!) {
+                    Label("سياسة الخصوصية", systemImage: "hand.raised")
+                }
+                Button { UserDefaults.standard.set(false, forKey: "onboarded") } label: {
+                    Label("اعرض شاشة الترحيب مرة ثانية", systemImage: "sparkles")
+                }
             }
         }
         .navigationTitle("الإعدادات")
