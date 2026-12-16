@@ -171,6 +171,15 @@ final class HuaweiClient {
 
     // MARK: - تسجيل الدخول
 
+    /// يبدأ جلسة جديدة: يمسح التوكنات والكوكيز ويفتح صفحة الراوتر من جديد
+    func resetSession() async {
+        pendingTokens.removeAll()
+        if let store = session.configuration.httpCookieStorage {
+            for c in store.cookies ?? [] { store.deleteCookie(c) }
+        }
+        _ = try? await getRaw("/html/home.html")
+    }
+
     func isLoggedIn() async -> Bool {
         (try? await get("/api/user/state-login"))?["State"] == "0"
     }

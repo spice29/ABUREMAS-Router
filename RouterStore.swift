@@ -135,8 +135,7 @@ final class RouterStore: ObservableObject {
     /// تقرا إعدادات الراوتر الحالية وتحفظها
     @discardableResult
     func makeBackup(name: String) async throws -> RouterBackup {
-        try await ensureLogin()
-        let n = try await client.getRetrying("/api/net/net-mode")
+        let n = try await withSession { try await client.getRetrying("/api/net/net-mode") }
         guard let mode = n["NetworkMode"], let nb = n["NetworkBand"], let lb = n["LTEBand"] else { throw RouterError.badResponse }
         let b = RouterBackup(name: name, networkMode: mode, networkBand: nb, lteBand: lb)
         backups.insert(b, at: 0)
@@ -146,8 +145,7 @@ final class RouterStore: ObservableObject {
     }
 
     func restore(_ b: RouterBackup) async throws {
-        try await ensureLogin()
-        try await client.setNetMode(mode: b.networkMode, netBand: b.networkBand, lteBand: b.lteBand)
+        try await withSession { try await client.setNetMode(mode: b.networkMode, netBand: b.networkBand, lteBand: b.lteBand) }
         tick = 0
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await refresh()
@@ -162,12 +160,11 @@ final class RouterStore: ObservableObject {
 
     func readSignal() async throws -> [String: String] {
         do { return try await client.getRetrying("/api/device/signal", tries: 2) }
-        catch let e as RouterError where e.needsLogin { try await ensureLogin(); return try await client.get("/api/device/signal") }
+        catch let e as RouterError where e.needsLogin { await client.resetSession(); try await ensureLogin(); return try await client.get("/api/device/signal") }
     }
 
     func lockRaw(_ list: [Int]?) async throws {
-        try await ensureLogin()
-        try await client.setBands(lteMaskHex: list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF", force4G: false)
+        try await withSession { try await client.setBands(lteMaskHex: list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF", force4G: false) }
     }
 
     func start() {
@@ -184,6 +181,18 @@ final class RouterStore: ObservableObject {
 
     func stop() { loop?.cancel(); loop = nil }
 
+    /// ينفذ العملية، وإذا الراوتر رفض الجلسة أو التوكن (125002/125003/100003)
+    /// يبدأ جلسة جديدة ويسجل دخول ويعيدها مرة وحدة
+    func withSession<T>(_ op: () async throws -> T) async throws -> T {
+        try await ensureLogin()
+        do { return try await op() }
+        catch let e as RouterError where e.needsLogin {
+            await client.resetSession()
+            try await ensureLogin()
+            return try await op()
+        }
+    }
+
     func ensureLogin() async throws {
         if await client.isLoggedIn() { return }
         guard !password.isEmpty else { throw RouterError.loginFailed("اكتب كلمة مرور الراوتر في الإعدادات") }
@@ -195,6 +204,7 @@ final class RouterStore: ObservableObject {
             var sig: [String: String]
             do { sig = try await client.get("/api/device/signal") }
             catch let e as RouterError where e.needsLogin {
+                await client.resetSession()
                 try await ensureLogin()
                 sig = try await client.get("/api/device/signal")
             }
@@ -237,14 +247,13 @@ final class RouterStore: ObservableObject {
     func applyBands(_ list: [Int]?, main: Int?, force4G: Bool) async {
         busy = true; defer { busy = false }
         do {
-            try await ensureLogin()
             if let list, let main, list.count > 1 {
                 message = "⏳ القفل على B\(main) أول..."
-                try await client.setBands(lteMaskHex: Fmt.mask([main]), force4G: force4G)
+                try await withSession { try await client.setBands(lteMaskHex: Fmt.mask([main]), force4G: force4G) }
                 try await Task.sleep(nanoseconds: 2_500_000_000)
             }
             let mask = list.map { Fmt.mask($0) } ?? "7FFFFFFFFFFFFFFF"
-            try await client.setBands(lteMaskHex: mask, force4G: force4G)
+            try await withSession { try await client.setBands(lteMaskHex: mask, force4G: force4G) }
             message = "✅ تم: " + (list.map { $0.map { "B\($0)" }.joined(separator: "+") } ?? "Auto") + (force4G ? " · Force 4G" : "")
             tick = 0
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -255,7 +264,7 @@ final class RouterStore: ObservableObject {
     }
 
     func reboot() async -> String {
-        do { try await ensureLogin(); try await client.reboot(); return "🔄 الراوتر يعيد التشغيل... انتظر دقيقتين" }
+        do { try await withSession { try await client.reboot() }; return "🔄 الراوتر يعيد التشغيل... انتظر دقيقتين" }
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
     }
 }
