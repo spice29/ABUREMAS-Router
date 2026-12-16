@@ -78,9 +78,11 @@ final class RouterStore: ObservableObject {
     @Published var requestLog: [RequestLog] = []
     private let pathMonitor = NWPathMonitor()
 
-    private var client: HuaweiClient
+    var client: HuaweiClient
     private var loop: Task<Void, Never>? = nil
     private var tick = 0
+    let logger: SignalLogger
+    let alerts: AlertCenter
 
     var password: String {
         get { Keychain.load(account: username) ?? "" }
@@ -88,6 +90,8 @@ final class RouterStore: ObservableObject {
     }
 
     init() {
+        logger = SignalLogger()
+        alerts = AlertCenter()
         client = HuaweiClient(host: UserDefaults.standard.string(forKey: "host") ?? "192.168.8.1")
         if let d = UserDefaults.standard.data(forKey: "backups"), let b = try? JSONDecoder().decode([RouterBackup].self, from: d) { backups = b }
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -220,8 +224,11 @@ final class RouterStore: ObservableObject {
                     n.antenna = (a["antenna1type"] == "1" || a["antenna2type"] == "1") ? "External" : (a["antenna1type"] == nil ? "-" : "Internal")
                 }
             }
+            if tick % 60 == 30, alerts.onUsage, let m = try? await client.get("/api/monitoring/month_statistics") { alerts.checkUsage(m) }
             n.updated = Date()
             snap = n
+            logger.record(n)
+            alerts.check(n, store: self)
             history.append((Date(), Fmt.num(n.s("rsrp")), Fmt.num(n.s("sinr"))))
             if history.count > 180 { history.removeFirst(history.count - 180) }
             connected = true
@@ -229,6 +236,7 @@ final class RouterStore: ObservableObject {
             if message?.hasPrefix("⚠️") == true { message = nil }
             tick += 1
         } catch {
+            if connected { alerts.disconnected() }
             connected = false
             issue = ConnectionIssue.from(error, onWiFi: onWiFi, host: host)
         }

@@ -49,6 +49,13 @@ enum MiniXML {
         }
         return out
     }
+
+    /// يقرأ العناصر المتكررة، مثل كل <Host>...</Host> أو <Message>...</Message>
+    static func blocks(_ text: String, tag: String) -> [[String: String]] {
+        guard let re = try? NSRegularExpression(pattern: "<\(tag)>(.*?)</\(tag)>", options: [.dotMatchesLineSeparators]) else { return [] }
+        let ns = text as NSString
+        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { tags(ns.substring(with: $0.range(at: 1))) }
+    }
 }
 
 /// عميل واجهة Huawei HiLink (مجرّب على فكرة H112-370)
@@ -152,6 +159,12 @@ final class HuaweiClient {
 
     @discardableResult
     func post(_ path: String, _ inner: String, token: String? = nil) async throws -> [String: String] {
+        let text = try await postRaw(path, inner, token: token)
+        return MiniXML.tags(text)
+    }
+
+    /// POST يرجع نص الرد كامل (للقوائم مثل الرسائل)
+    func postRaw(_ path: String, _ inner: String, token: String? = nil) async throws -> String {
         var req = URLRequest(url: url(path))
         req.httpMethod = "POST"
         req.timeoutInterval = 20
@@ -166,7 +179,14 @@ final class HuaweiClient {
         let text = String(decoding: data, as: UTF8.self)
         let t = MiniXML.tags(text)
         if text.contains("<error>"), let code = t["code"] { throw RouterError.api(code) }
-        return t
+        return text
+    }
+
+    /// GET يرجع النص كامل، ويرمي خطأ إذا الرد <error>
+    func getChecked(_ path: String) async throws -> String {
+        let text = try await getRaw(path)
+        if text.contains("<error>"), let code = MiniXML.tags(text)["code"] { throw RouterError.api(code) }
+        return text
     }
 
     // MARK: - تسجيل الدخول

@@ -31,8 +31,8 @@ struct RootView: View {
                 .tabItem { Label("الباندات", systemImage: "dot.radiowaves.left.and.right") }.tag(1)
             NavigationStack { OptimizeView() }
                 .tabItem { Label("التحسين", systemImage: "wand.and.stars") }.tag(2)
-            NavigationStack { PingView() }
-                .tabItem { Label("البنق", systemImage: "speedometer") }.tag(3)
+            NavigationStack { ToolsView() }
+                .tabItem { Label("الأدوات", systemImage: "square.grid.2x2.fill") }.tag(3)
             NavigationStack { SettingsView() }
                 .tabItem { Label("الإعدادات", systemImage: "gearshape") }.tag(4)
         }

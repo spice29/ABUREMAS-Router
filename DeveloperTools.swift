@@ -73,7 +73,8 @@ struct APIExplorerView: View {
 
     private let presets = ["/api/device/signal", "/api/monitoring/status", "/api/net/net-mode", "/api/net/current-plmn",
                            "/api/device/information", "/api/monitoring/traffic-statistics", "/api/device/antenna_type",
-                           "/api/user/state-login", "/api/net/net-mode-list", "/api/net/signal-para", "/api/monitoring/check-notifications"]
+                           "/api/user/state-login", "/api/net/net-mode-list", "/api/net/signal-para", "/api/monitoring/check-notifications",
+                           "/api/wlan/host-list", "/api/lan/HostInfo", "/api/sms/sms-count", "/api/monitoring/month_statistics", "/api/monitoring/start_date"]
 
     var body: some View {
         List {

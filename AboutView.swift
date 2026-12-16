@@ -52,6 +52,7 @@ struct ChangelogEntry: Identifiable {
     let items: [String]
 
     static let all: [ChangelogEntry] = [
+        ChangelogEntry(version: "2.0", items: ["تبويب الأدوات الجديد", "سجل الإشارة لساعات مع رسوم وملخص سقوط 5G وتصدير CSV", "وضع توجيه الراوتر بصوت واهتزاز", "اختبار سرعة (تحميل ورفع وبنق)", "الأجهزة المتصلة مع تسميتها", "رسائل الشريحة SMS", "استهلاك الشهر وحد الباقة", "معلومات البرج والأبراج اللي اتصلت فيها", "تنبيهات 5G والإشارة والانقطاع والاستهلاك، وريستارت تلقائي اختياري"]),
         ChangelogEntry(version: "1.8", items: ["اسم التطبيق صار Cellix", "مربعات القراءات المهمة بدائرة ملونة وجدول كل المستويات وحدودها"]),
         ChangelogEntry(version: "1.7", items: ["مربعات الإشارة المهمة بألوان واضحة وحدود كل قيمة", "تصليح قياس البنق (العالمي والألعاب)", "تحسين شكل صفحة عن التطبيق"]),
         ChangelogEntry(version: "1.6.1", items: ["تجديد الجلسة تلقائياً إذا الراوتر رفض التوكن (خطأ 125003) بعد أوامر كثيرة"]),
@@ -92,8 +93,9 @@ struct AboutView: View {
                     FeatureTile(icon: "dot.radiowaves.left.and.right", color: .orange, title: "قفل الباندات", text: "مع الباند الرئيسي و Force 4G")
                     FeatureTile(icon: "wand.and.stars", color: .purple, title: "التحسين الذكي", text: "يجرب ويختار أفضل إعداد لك")
                     FeatureTile(icon: "externaldrive.badge.checkmark", color: .cyan, title: "نسخ احتياطية", text: "ترجع لأي إعداد بضغطة")
-                    FeatureTile(icon: "speedometer", color: .yellow, title: "قياس البنق", text: "محلي وعالمي وسيرفرات ألعاب")
-                    FeatureTile(icon: "lock.shield", color: .mint, title: "خصوصية كاملة", text: "كل شي داخل شبكتك")
+                    FeatureTile(icon: "speedometer", color: .yellow, title: "سرعة وبنق", text: "اختبار سرعة وبنق لسيرفرات الألعاب")
+                    FeatureTile(icon: "waveform.path.ecg", color: .pink, title: "سجل وتنبيهات", text: "تتبع 5G لساعات وتنبيهك لما يطيح")
+                    FeatureTile(icon: "lock.shield", color: .mint, title: "خصوصية كاملة", text: "بياناتك تبقى في جهازك")
                 }
 
                 sectionTitle("🆕 آخر التحديثات")

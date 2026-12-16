@@ -7,6 +7,7 @@
 - **كلمة مرور الراوتر** تنحفظ في Keychain على جهازك بس.
 - **الإعدادات والنسخ الاحتياطية** (الباندات المحفوظة، ونسخ إعدادات الراوتر) تنحفظ على جهازك بس.
 - **قياس البنق** يفتح اتصال قصير بالسيرفرات المعروضة في الشاشة (مثل Google و Cloudflare) عشان يقيس الزمن، وما يرسل لها أي بيانات عنك.
+- **اختبار السرعة** يحمّل ويرفع بيانات عشوائية من سيرفرات Cloudflare لما تشغله أنت بس. نتائجه وسجل الإشارة والرسائل وأسماء الأجهزة تنحفظ داخل جهازك بس.
 - **إذن الشبكة المحلية** نحتاجه عشان نوصل للراوتر بس.
 
 للتواصل: [x.com/mofarih](https://x.com/mofarih)
@@ -22,6 +23,7 @@ Last updated: December 16, 2026
 - **Your router password** is stored only in the iOS Keychain on your device.
 - **Settings and backups** (saved band presets, router setting snapshots) are stored only on your device.
 - **Ping tests** open a brief connection to the listed servers (e.g. Google, Cloudflare) to measure latency; no personal data is sent.
+- **Speed test** downloads/uploads random data from Cloudflare only when you start it. Results, the signal log, SMS and device names stay on your device.
 - **Local Network permission** is used only to reach your router.
 
 Contact: [x.com/mofarih](https://x.com/mofarih)
