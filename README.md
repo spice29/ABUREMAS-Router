@@ -1,4 +1,6 @@
-# 📶 ABUREMAS Router
+# 📶 Cellix
+
+> اسم التطبيق: **Cellix** — من أبو ريماس. (اسم المشروع الداخلي ABUREMASRouter ومعرّف الحزمة com.spice29.aburemasrouter ما تغيّروا، عشان التحديثات تثبت فوق النسخة القديمة.)
 
 تطبيق iOS / iPadOS لمراقبة راوتر **Huawei 5G CPE Pro (H112-370)** — لوحة إشارة كاملة بنفس فكرة HW Manager، بس كتطبيق أصلي (SwiftUI).
 
@@ -22,6 +24,8 @@
 - **النسخ الاحتياطية والاسترجاع:** تحفظ إعدادات الراوتر (NetworkMode و NetworkBand و LTEBand) وترجع لأي نسخة بضغطة.
 
 ## البناء (بدون ماك)
+الرابط الثابت لآخر نسخة (IPA غير موقّعة): https://github.com/spice29/ABUREMAS-Router/releases/latest/download/ABUREMASRouter.ipa
+
 كل `push` على `main` يشغّل GitHub Actions ← **Actions ← آخر تشغيل ← Artifacts ← `ABUREMASRouter-unsigned-ipa`**، وتوقّعه بشهادتك.
 
 ## الملفات

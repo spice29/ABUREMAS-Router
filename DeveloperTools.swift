@@ -57,7 +57,7 @@ struct DeveloperToolsView: View {
         }
         let log = store.requestLog.prefix(30).map { "\(time.string(from: $0.date)) \($0.method) \($0.path) → \($0.status) (\($0.ms)ms)" }.joined(separator: "\n")
         return [
-            "ABUREMAS Router diagnostics — login: \(store.loginMethod) — connected: \(store.connected)",
+            "Cellix diagnostics — login: \(store.loginMethod) — connected: \(store.connected)",
             block("signal", store.snap.signal), block("status", store.snap.status), block("net-mode", store.snap.netMode),
             block("device", store.snap.info), "== requests ==\n" + log,
         ].joined(separator: "\n\n")

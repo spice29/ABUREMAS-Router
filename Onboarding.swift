@@ -66,7 +66,7 @@ enum ConnectionIssue: Equatable {
     var detail: String {
         switch self {
         case .notOnWiFi: return "اتصل بشبكة الواي فاي حقت الراوتر، وبعدها ارجع للتطبيق."
-        case .localNetworkDenied: return "افتح الإعدادات ← الخصوصية والأمان ← الشبكة المحلية، وفعّل ABUREMAS Router."
+        case .localNetworkDenied: return "افتح الإعدادات ← الخصوصية والأمان ← الشبكة المحلية، وفعّل Cellix."
         case .unreachable(let h): return "تأكد إنك متصل بواي فاي الراوتر، وإن عنوانه صحيح (\(h)). العنوان الافتراضي لراوترات Huawei هو 192.168.8.1."
         case .needsPassword: return "كلمة المرور نفسها اللي تدخل فيها صفحة الراوتر. تنحفظ في Keychain على جهازك بس."
         case .loginFailed(let m): return m
@@ -130,7 +130,7 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             TabView(selection: $page) {
                 step(icon: "antenna.radiowaves.left.and.right", color: .green,
-                     title: "أهلاً في ABUREMAS Router",
+                     title: "أهلاً في Cellix",
                      text: "راقب إشارة راوترك بالتفصيل، واقفل الباندات، وخلّ التحسين الذكي يختار لك أفضل إعداد. كل شي يصير داخل شبكتك، وما يطلع شي برا.")
                     .tag(0)
                 step(icon: "wifi", color: .cyan,

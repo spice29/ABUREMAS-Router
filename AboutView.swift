@@ -52,6 +52,7 @@ struct ChangelogEntry: Identifiable {
     let items: [String]
 
     static let all: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.8", items: ["اسم التطبيق صار Cellix", "مربعات القراءات المهمة بدائرة ملونة وجدول كل المستويات وحدودها"]),
         ChangelogEntry(version: "1.7", items: ["مربعات الإشارة المهمة بألوان واضحة وحدود كل قيمة", "تصليح قياس البنق (العالمي والألعاب)", "تحسين شكل صفحة عن التطبيق"]),
         ChangelogEntry(version: "1.6.1", items: ["تجديد الجلسة تلقائياً إذا الراوتر رفض التوكن (خطأ 125003) بعد أوامر كثيرة"]),
         ChangelogEntry(version: "1.6", items: ["صفحة عن التطبيق الجديدة بالكامل", "ملفات المطوّرين وحساباتهم", "أدوات المطوّرين المخفية (مستكشف الـAPI وسجل الطلبات)", "سجل التحديثات"]),
@@ -297,7 +298,7 @@ struct AboutView: View {
     private func supportInfo() -> String {
         let i = store.snap.info
         return [
-            "ABUREMAS Router v\(version) (\(build))",
+            "Cellix v\(version) (\(build))",
             "iOS \(UIDevice.current.systemVersion) — \(UIDevice.current.model)",
             "Router: \(i["DeviceName"] ?? "-") | FW: \(i["SoftwareVersion"] ?? "-") | WebUI: \(i["WebUIVersion"] ?? "-")",
             "Operator: \(store.snap.plmn["Numeric"] ?? "-") | Band: B\(store.snap.s("band") ?? "-") | 5G: \(store.snap.hasNR ? "yes" : "no")",

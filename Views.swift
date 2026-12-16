@@ -229,7 +229,7 @@ struct DashboardView: View {
             .padding(10)
         }
         .refreshable { await store.refresh() }
-        .navigationTitle("ABUREMAS Router")
+        .navigationTitle("Cellix")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -511,7 +511,7 @@ struct XLogo: View {
 
 struct KeyMetricsSection: View {
     let sn: Snapshot
-    private let cols = [GridItem(.adaptive(minimum: 160), spacing: 10)]
+    private let cols = [GridItem(.adaptive(minimum: 320), spacing: 10)]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("أهم القراءات").font(.system(size: 17, weight: .bold, design: .rounded))
@@ -539,41 +539,67 @@ struct KeyMetricCard: View {
         let v = Fmt.num(raw)
         let lvl = spec.level(v)
         let color = lvl < 0 ? Color.gray : MetricSpec.colors[lvl]
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(verbatim: spec.title).font(.system(size: 15, weight: .heavy, design: .rounded))
-                Text(verbatim: tag).font(.system(size: 11, weight: .bold))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(tag == "5G" ? Color.purple : Color.blue))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(lvl < 0 ? "-" : MetricSpec.labels[lvl])
-                    .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.35)))
-                    .foregroundStyle(color)
+        HStack(alignment: .center, spacing: 14) {
+            // الدائرة: الرقم في النص، والحلقة تمتلي حسب المستوى
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.10), lineWidth: 10)
+                Circle()
+                    .trim(from: 0, to: spec.fraction(v))
+                    .stroke(color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .shadow(color: color.opacity(0.7), radius: 6)
+                    .animation(.easeOut(duration: 0.6), value: v)
+                VStack(spacing: 0) {
+                    Text(verbatim: v.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String(format: "%.1f", $0) } ?? "--")
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(color)
+                        .minimumScaleFactor(0.5).lineLimit(1)
+                    Text(verbatim: spec.unit).font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                }
+                .padding(12)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(verbatim: v.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String(format: "%.1f", $0) } ?? "--")
-                    .font(.system(size: 38, weight: .heavy, design: .rounded))
-                    .foregroundStyle(color)
-                    .minimumScaleFactor(0.6).lineLimit(1)
-                Text(verbatim: spec.unit).font(.system(size: 14, weight: .bold)).foregroundStyle(.secondary)
-            }
-            // شريط المستوى: 5 أجزاء
-            HStack(spacing: 3) {
-                ForEach(0..<5, id: \.self) { i in
-                    Capsule().fill(lvl >= 0 && i <= 4 - lvl ? color : Color.white.opacity(0.12)).frame(height: 6)
+            .frame(width: 112, height: 112)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(verbatim: spec.title).font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text(verbatim: tag).font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(tag == "5G" ? Color.purple : Color.blue))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    Text(lvl < 0 ? "-" : MetricSpec.labels[lvl])
+                        .font(.system(size: 13, weight: .heavy))
+                        .padding(.horizontal, 9).padding(.vertical, 3)
+                        .background(Capsule().fill(color))
+                        .foregroundStyle(.black)
+                }
+                // جدول المستويات: كل مستوى بلونه ومداه، والحالي مميّز
+                VStack(spacing: 3) {
+                    ForEach(0..<5, id: \.self) { i in
+                        let on = i == lvl
+                        HStack(spacing: 6) {
+                            Circle().fill(MetricSpec.colors[i]).frame(width: 9, height: 9)
+                            Text(MetricSpec.labels[i])
+                                .font(.system(size: 12, weight: on ? .heavy : .medium))
+                                .foregroundStyle(on ? MetricSpec.colors[i] : Color.secondary)
+                            Spacer(minLength: 4)
+                            Text(verbatim: spec.range(i))
+                                .font(.system(size: 12, weight: on ? .heavy : .regular, design: .monospaced))
+                                .foregroundStyle(on ? MetricSpec.colors[i] : Color.secondary)
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? MetricSpec.colors[i].opacity(0.18) : Color.clear))
+                    }
                 }
             }
-            Text(verbatim: spec.hint).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(LinearGradient(colors: [color.opacity(0.22), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: 20)
+                .fill(LinearGradient(colors: [color.opacity(0.20), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
         )
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(color.opacity(0.9), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(color.opacity(0.9), lineWidth: 2))
     }
 }

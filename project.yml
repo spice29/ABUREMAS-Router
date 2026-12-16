@@ -13,9 +13,9 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: ABUREMAS Router
-        CFBundleShortVersionString: "1.7"
-        CFBundleVersion: "14"
+        CFBundleDisplayName: Cellix
+        CFBundleShortVersionString: "1.8"
+        CFBundleVersion: "15"
         CFBundleDevelopmentRegion: ar
         NSLocalNetworkUsageDescription: للاتصال بالراوتر في شبكتك المحلية وقراءة الإشارة
         NSAppTransportSecurity:

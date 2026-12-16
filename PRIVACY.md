@@ -1,4 +1,4 @@
-# سياسة الخصوصية — ABUREMAS Router
+# سياسة الخصوصية — Cellix
 
 آخر تحديث: 16 ديسمبر 2026
 
@@ -13,7 +13,7 @@
 
 ---
 
-# Privacy Policy — ABUREMAS Router
+# Privacy Policy — Cellix
 
 Last updated: December 16, 2026
 

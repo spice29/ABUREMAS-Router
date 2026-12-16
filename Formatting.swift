@@ -150,6 +150,21 @@ struct MetricSpec {
         Color(red: 1.00, green: 0.09, blue: 0.27),   // أحمر
     ]
 
-    /// نص الحد الممتاز، مثل "ممتاز: أعلى من -80"
-    var hint: String { "ممتاز ≥ \(Int(limits[0])) · ضعيف < \(Int(limits[3]))" }
+    /// نص مدى كل مستوى، مثل "≥ -80" أو "-90 إلى -80" أو "< -110"
+    func range(_ i: Int) -> String {
+        func n(_ d: Double) -> String { d.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(d)) : String(d) }
+        switch i {
+        case 0: return "≥ \(n(limits[0]))"
+        case 4: return "< \(n(limits[3]))"
+        default: return "\(n(limits[i])) → \(n(limits[i - 1]))"
+        }
+    }
+
+    /// نسبة امتلاء الدائرة (0...1) بشكل متدرّج داخل المستويات
+    func fraction(_ v: Double?) -> Double {
+        guard let v else { return 0 }
+        let span = limits[0] - limits[3]
+        let lo = limits[3] - span * 0.35, hi = limits[0] + span * 0.15
+        return max(0.03, min(1, (v - lo) / (hi - lo)))
+    }
 }
