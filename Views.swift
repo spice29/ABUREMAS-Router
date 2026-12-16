@@ -22,6 +22,7 @@ struct ABUREMASRouterApp: App {
 struct RootView: View {
     @EnvironmentObject var store: RouterStore
     @AppStorage("onboarded") private var onboarded = false
+    @AppStorage("termsAccepted") private var termsAccepted = false
     var body: some View {
         TabView(selection: $store.tab) {
             NavigationStack { DashboardView() }
@@ -37,8 +38,13 @@ struct RootView: View {
         }
         .tint(Color(red: 0.36, green: 0.75, blue: 0.27))
         .onAppear { store.start() }
-        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
-            OnboardingView().environmentObject(store)
+        .fullScreenCover(isPresented: Binding(get: { !onboarded || !termsAccepted }, set: { _ in })) {
+            Group {
+                if !onboarded { OnboardingView() } else { TermsAcceptView() }
+            }
+            .environmentObject(store)
+            .preferredColorScheme(.dark)
+            .environment(\.locale, Locale(identifier: "ar@numbers=latn"))
         }
     }
 }
@@ -404,15 +410,17 @@ struct SettingsView: View {
                 Button(role: .destructive) { confirmReboot = true } label: { Label("إعادة تشغيل الراوتر", systemImage: "arrow.clockwise.circle") }
                 if let r = rebootMsg { Text(r).font(.callout) }
             }
-            Section("عن التطبيق") {
-                LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                DeveloperRow(role: "المطوّر", name: "أبو ريماس", handle: "mofarih")
-                DeveloperRow(role: "المطوّر", name: "عادل", handle: "adel__199")
-                Link(destination: URL(string: "https://github.com/spice29/ABUREMAS-Router/blob/main/PRIVACY.md")!) {
-                    Label("سياسة الخصوصية", systemImage: "hand.raised")
-                }
-                Button { UserDefaults.standard.set(false, forKey: "onboarded") } label: {
-                    Label("اعرض شاشة الترحيب مرة ثانية", systemImage: "sparkles")
+            Section {
+                NavigationLink { AboutView() } label: {
+                    HStack(spacing: 12) {
+                        Image("AppLogo").resizable().scaledToFit().frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("عن التطبيق").font(.body.bold())
+                            Text(verbatim: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-") · المطوّرين · الشروط والخصوصية")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }
