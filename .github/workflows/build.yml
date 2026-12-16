@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, 'feature/**']
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -42,3 +45,18 @@ jobs:
         with:
           name: ${{ env.NAME }}-unsigned-ipa
           path: ${{ env.NAME }}.ipa
+
+      - name: Publish IPA to the "latest" release (direct download, no zip)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 'CFBundleShortVersionString' project.yml | sed -E 's/.*"(.*)".*/\1/')
+          BUILD=$(grep -m1 'CFBundleVersion' project.yml | sed -E 's/.*"(.*)".*/\1/')
+          gh release delete latest -y --cleanup-tag || true
+          git push origin :refs/tags/latest || true
+          gh release create latest "$NAME.ipa" \
+            --target "$GITHUB_SHA" \
+            --title "v$VER (build $BUILD)" \
+            --notes "نسخة غير موقّعة — وقّعها بشهادتك. الرابط الثابت: https://github.com/${{ github.repository }}/releases/latest/download/$NAME.ipa" \
+            --latest
