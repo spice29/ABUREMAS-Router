@@ -31,13 +31,13 @@ struct BandsView: View {
             AnchorSection()
             Section {
                 HStack {
-                    Text("الحالي")
+                    Text("الباندات المقفولة")
                     Spacer()
                     Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "تلقائي" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: "+"))
                         .bold().foregroundStyle(.orange)
                 }
                 HStack {
-                    Text("الباند المتصل")
+                    Text("متصل الحين على")
                     Spacer()
                     Text("B\(store.snap.s("band") ?? "-")" + (store.snap.hasNR ? " + N78" : "")).bold()
                 }
@@ -63,7 +63,7 @@ struct BandsView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                Toggle("Force 4G (بدون 5G)", isOn: $force4G)
+                Toggle("4G فقط (يطفي 5G)", isOn: $force4G)
             } header: {
                 Text("اختر الباندات")
             } footer: {

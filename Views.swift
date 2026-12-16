@@ -142,6 +142,7 @@ struct DashboardView: View {
                         .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : m.hasPrefix("⏳") ? Color.blue.opacity(0.35) : Color.red.opacity(0.35)))
                 }
                 header(sn)
+                LiveSpeedCard(sn: sn)
                 if !sn.hasNR && store.connected { Enable5GButton() }
                 KeyMetricsSection(sn: sn)
                 statusStrip(sn)
@@ -269,18 +270,6 @@ struct DashboardView: View {
                     Text("5G").font(.caption.bold()).foregroundStyle(.red)
                 }
             }
-            HStack {
-                Label(Fmt.mbps(sn.traffic["CurrentDownloadRate"]), systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
-                Spacer()
-                VStack(spacing: 0) {
-                    Text("السرعة الحالية").font(.caption2.bold())
-                    Text(verbatim: "Mbps").font(.caption2)
-                }
-                .foregroundStyle(.secondary)
-                Spacer()
-                Label(Fmt.mbps(sn.traffic["CurrentUploadRate"]), systemImage: "arrow.up.circle.fill").foregroundStyle(.cyan)
-            }
-            .font(.title3.monospacedDigit().bold())
             Text("وضع الشبكة: \(Fmt.netModeName(sn.netMode["NetworkMode"]))  ·  الباندات: \(Fmt.isAuto(sn.netMode["LTEBand"]) ? "تلقائي" : Fmt.bands(sn.netMode["LTEBand"]).map { "B\($0)" }.joined(separator: "+"))")
                 .font(.caption.bold()).foregroundStyle(.red.opacity(0.9))
                 .environment(\.layoutDirection, .rightToLeft)
@@ -616,5 +605,49 @@ struct KeyMetricCard: View {
                 .fill(LinearGradient(colors: [color.opacity(0.20), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
         )
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(color.opacity(0.9), lineWidth: 2))
+    }
+}
+
+
+// MARK: - السرعة الحالية (الاستهلاك اللحظي)
+
+struct LiveSpeedCard: View {
+    let sn: Snapshot
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Label("السرعة الحالية", systemImage: "speedometer").font(.system(size: 16, weight: .heavy, design: .rounded))
+                Spacer()
+                NavigationLink { SpeedTestView() } label: {
+                    Label("قِس أقصى سرعة", systemImage: "gauge.with.dots.needle.67percent")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.bordered).tint(.orange)
+            }
+            HStack(spacing: 10) {
+                box(title: "تحميل", icon: "arrow.down", raw: sn.traffic["CurrentDownloadRate"], color: Color(red: 0, green: 0.9, blue: 0.46))
+                box(title: "رفع", icon: "arrow.up", raw: sn.traffic["CurrentUploadRate"], color: .cyan)
+            }
+            Text("هذي السرعة اللي تُستخدم الحين على الراوتر (تتحدث كل ثانيتين)، مو أقصى سرعة للخط.")
+                .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.06)))
+    }
+
+    private func box(title: String, icon: String, raw: String?, color: Color) -> some View {
+        let r = Fmt.rate(raw)
+        return VStack(spacing: 2) {
+            Label(title, systemImage: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(color)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: r.0).font(.system(size: 34, weight: .black, design: .rounded)).foregroundStyle(color)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                Text(verbatim: r.1).font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(color.opacity(0.6), lineWidth: 1.5))
     }
 }

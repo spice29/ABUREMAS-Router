@@ -81,9 +81,9 @@ struct Enable5GButton: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "bolt.fill")
                     .font(.system(size: 26, weight: .bold))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(on ? "5G شغال" : store.busy ? "جاري تشغيل 5G..." : "شغّل 5G")
+                    Text(on ? "5G شغال ✅" : store.busy ? "جاري تشغيل 5G..." : "شغّل 5G")
                         .font(.system(size: 19, weight: .heavy, design: .rounded))
-                    Text(on ? "على B\(store.snap.s("band") ?? "-") + n78" : "يقفل على باند المرساة ويطفي Force 4G")
+                    Text(on ? "متصل على B\(store.snap.s("band") ?? "-") مع 5G (n78)" : "اضغط وأنا أشغّله لك تلقائياً")
                         .font(.system(size: 12, weight: .medium)).opacity(0.85)
                 }
                 Spacer()
@@ -105,25 +105,63 @@ struct Enable5GButton: View {
     }
 }
 
-/// اختيار باند المرساة في تبويب الباندات
+/// قسم 5G في تبويب الباندات: شرح بسيط + الزر + اختيار الباند
 struct AnchorSection: View {
     @EnvironmentObject var store: RouterStore
     @AppStorage("nrAnchor") private var anchor = 0
+    @State private var showHelp = false
+
     var body: some View {
+        let learned = store.anchorCounts.sorted { $0.value > $1.value }.compactMap { Int($0.key) }
+        let next = store.anchorCandidates.first ?? 20
         Section {
             Enable5GButton()
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                 .listRowBackground(Color.clear)
-            Picker("باند المرساة", selection: $anchor) {
-                Text("تلقائي (يتعلّم)").tag(0)
-                ForEach(BandsView.supported, id: \.self) { Text(verbatim: "B\($0)").tag($0) }
+
+            // وش يسوي الزر بالضبط
+            VStack(alignment: .leading, spacing: 6) {
+                Label("وش يسوي الزر؟", systemImage: "questionmark.circle.fill").font(.subheadline.bold()).foregroundStyle(.purple)
+                step("1", "يقفل الراوتر على باند B\(next)")
+                step("2", "يطفي وضع «4G فقط» لو كان شغال")
+                step("3", "ينتظر لين يطلع 5G، وإذا ما طلع يجرب باند ثاني")
+                step("4", "إذا ما زبط ولا واحد، يرجّع إعداداتك مثل ما كانت")
+            }
+            .padding(.vertical, 4)
+
+            Picker(selection: $anchor) {
+                Text("تلقائي (التطبيق يختار)").tag(0)
+                ForEach(BandsView.supported, id: \.self) { b in
+                    Text(verbatim: learned.contains(b) ? "B\(b) ⭐ يطلع معه 5G" : "B\(b)").tag(b)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("باند تشغيل 5G")
+                    Text("الباند اللي يقفل عليه الزر").font(.caption).foregroundStyle(.secondary)
+                }
             }
         } header: {
-            Text("الجيل الخامس 5G")
+            HStack {
+                Text("الجيل الخامس 5G")
+                Spacer()
+                Button { showHelp = true } label: { Image(systemName: "info.circle") }
+            }
         } footer: {
-            let learned = store.anchorCounts.sorted { $0.value > $1.value }.prefix(4).map { "B\($0.key)" }
-            Text("الـ5G في راوترك يحتاج باند 4G يركب عليه. " +
-                 (learned.isEmpty ? "لسا التطبيق ما تعلّم، وبيجرب B20 أول." : "الباندات اللي طلع معها 5G عندك: " + learned.joined(separator: "، ")))
+            Text(learned.isEmpty
+                 ? "لسا التطبيق ما شاف 5G شغال عندك، فبيجرب B20 أول."
+                 : "⭐ = باند شاف التطبيق 5G شغال معه عندك: " + learned.prefix(4).map { "B\($0)" }.joined(separator: "، ") + ". خله على «تلقائي» وهو يختار الأفضل.")
+        }
+        .alert("ليش 5G يحتاج باند 4G؟", isPresented: $showHelp) {
+            Button("فهمت", role: .cancel) {}
+        } message: {
+            Text("راوترك يشتغل 5G بنظام NSA: يتصل أول بباند 4G (نسميه باند التشغيل)، وفوقه يركب 5G (n78) عشان السرعة. مو كل باند 4G تربطه موبايلي مع 5G في برجك. عندك B20 يشغّل 5G، فلو قفلت على باند ثاني ممكن يختفي 5G.")
+        }
+    }
+
+    private func step(_ n: String, _ t: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(verbatim: n).font(.caption.bold()).frame(width: 20, height: 20).background(Circle().fill(Color.purple.opacity(0.3)))
+            Text(t).font(.subheadline)
         }
     }
 }

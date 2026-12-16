@@ -295,7 +295,7 @@ final class AlertCenter: ObservableObject {
         if autoRestore, !store.busy, let lost = nrLostAt, Date().timeIntervalSince(lost) > restoreMinutes * 60,
            Date().timeIntervalSince(lastRestore) > 1800 {
             lastRestore = Date()
-            fire("restore5g", "أحاول أرجّع 5G 🔁", "5G طايح من \(Int(restoreMinutes)) دقائق، بقفل على باند المرساة", cooldown: 0)
+            fire("restore5g", "أحاول أرجّع 5G 🔁", "5G طايح من \(Int(restoreMinutes)) دقائق، بقفل على باند تشغيل 5G", cooldown: 0)
             Task { _ = await store.enable5G(quiet: true) }
         }
 
@@ -347,7 +347,7 @@ struct AlertsView: View {
                     }
                 }
             } footer: {
-                Text("يقفل على باند المرساة (مثل B20) ويطفي Force 4G، بدون ريستارت. مرة كل نص ساعة كحد أقصى، وإذا ما زبط يرجّع إعدادك.")
+                Text("يقفل على باند تشغيل 5G (مثل B20) ويطفي «4G فقط»، بدون ريستارت. مرة كل نص ساعة كحد أقصى، وإذا ما زبط يرجّع إعدادك.")
             }
             Section {
                 Toggle("ريستارت تلقائي إذا طاح 5G", isOn: $alerts.autoReboot)

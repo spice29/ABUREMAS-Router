@@ -79,6 +79,15 @@ enum Fmt {
         return String(format: "%.2f", b * 8 / 1_000_000)
     }
 
+    /// سرعة بوحدة مناسبة: Mbps، أو Kbps إذا أقل من 1 ميقا (عشان ما تطلع 0.00)
+    static func rate(_ bytesPerSec: String?) -> (String, String) {
+        guard let b = num(bytesPerSec) else { return ("-", "") }
+        let mb = b * 8 / 1_000_000
+        if mb >= 100 { return (String(format: "%.0f", mb), "Mbps") }
+        if mb >= 1 { return (String(format: "%.1f", mb), "Mbps") }
+        return (String(format: "%.0f", b * 8 / 1000), "Kbps")
+    }
+
     static func size(_ bytes: String?) -> String {
         guard let b = num(bytes) else { return "-" }
         return b >= 1e9 ? String(format: "%.2f GB", b / 1e9) : String(format: "%.1f MB", b / 1e6)
