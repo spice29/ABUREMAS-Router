@@ -85,9 +85,10 @@ final class OptimizerModel: ObservableObject {
             for b in bands {
                 if cancelled { break }
                 advance("🔬 أجرب B\(b)...")
-                try await store.lockRaw([b])
-                try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
                 var r = TrialResult(name: "B\(b)", bands: [b], main: b)
+                do { try await store.lockRaw([b]) }
+                catch { results.append(r); continue }   // الباند ما انطبق — نسجله بدون إشارة ونكمل
+                try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
                 await sample(store, into: &r, seconds: measure, expectBand: b)
                 results.append(r)
             }
@@ -96,12 +97,14 @@ final class OptimizerModel: ObservableObject {
             let singles = results.filter { $0.bands?.count == 1 && $0.samples > 0 }.sorted { $0.score > $1.score }
             if !cancelled, singles.count >= 2, let m = singles[0].bands?.first, let s2 = singles[1].bands?.first {
                 advance("🔗 أجرب التركيبة B\(m)+B\(s2) (B\(m) رئيسي)...")
-                try await store.lockRaw([m])
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                try await store.lockRaw([m, s2])
-                try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
                 var r = TrialResult(name: "B\(m)+B\(s2)", bands: [m, s2], main: m)
-                await sample(store, into: &r, seconds: measure, expectBand: nil)
+                do {
+                    try await store.lockRaw([m])
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    try await store.lockRaw([m, s2])
+                    try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
+                    await sample(store, into: &r, seconds: measure, expectBand: nil)
+                } catch {}
                 results.append(r)
             }
 

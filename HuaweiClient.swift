@@ -125,6 +125,7 @@ final class HuaweiClient {
     func post(_ path: String, _ inner: String, token: String? = nil) async throws -> [String: String] {
         var req = URLRequest(url: url(path))
         req.httpMethod = "POST"
+        req.timeoutInterval = 20
         let tok: String
         if let token { tok = token } else if !pendingTokens.isEmpty { tok = pendingTokens.removeFirst() } else { tok = try await freshToken() }
         req.setValue(tok, forHTTPHeaderField: "__RequestVerificationToken")
@@ -198,16 +199,51 @@ final class HuaweiClient {
     // MARK: - أوامر
 
     func setBands(lteMaskHex: String, force4G: Bool) async throws {
-        let cur = try await get("/api/net/net-mode")
+        let cur = try await getRetrying("/api/net/net-mode")
         var mode = cur["NetworkMode"] ?? "00"
         if force4G { mode = "03" } else if mode == "03" { mode = "00" }
         let nb = cur["NetworkBand"] ?? "3FFFFFFF"
-        try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(nb)</NetworkBand><LTEBand>\(lteMaskHex)</LTEBand>", token: try await freshToken())
+        try await setNetMode(mode: mode, netBand: nb, lteBand: lteMaskHex)
     }
 
-    /// يكتب إعدادات الشبكة كما هي (للاسترجاع من النسخة الاحتياطية)
+    /// يكتب إعدادات الشبكة ويتأكد إنها انطبقت.
+    /// الراوتر ينشغل وهو يبدّل الباند، فممكن يتأخر رده حتى لو نفّذ الأمر.
+    /// عشان كذا إذا انتهت المهلة نقرا الإعداد ونتأكد بدال ما نعتبرها فشل.
     func setNetMode(mode: String, netBand: String, lteBand: String) async throws {
-        try await post("/api/net/net-mode", "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(netBand)</NetworkBand><LTEBand>\(lteBand)</LTEBand>", token: try await freshToken())
+        let body = "<NetworkMode>\(mode)</NetworkMode><NetworkBand>\(netBand)</NetworkBand><LTEBand>\(lteBand)</LTEBand>"
+        var lastError: Error = RouterError.badResponse
+        for attempt in 0..<3 {
+            do {
+                try await post("/api/net/net-mode", body, token: try await freshToken())
+                return
+            } catch let e as RouterError {
+                throw e                       // رد واضح من الراوتر (مثل رفض) — ما نعيد
+            } catch {
+                lastError = error             // مهلة أو انقطاع — نتأكد هل انطبق
+            }
+            try? await Task.sleep(nanoseconds: UInt64(3 + attempt * 2) * 1_000_000_000)
+            if let now = try? await getRetrying("/api/net/net-mode"), Self.same(now["LTEBand"], lteBand), now["NetworkMode"] == mode {
+                return                        // انطبق رغم تأخر الرد
+            }
+        }
+        throw lastError
+    }
+
+    private static func same(_ a: String?, _ b: String) -> Bool {
+        guard let a, let x = UInt64(a, radix: 16), let y = UInt64(b, radix: 16) else { return false }
+        if y == 0x7FFFFFFFFFFFFFFF { return Fmt.bands(a).count >= 10 || x == y }
+        return x == y
+    }
+
+    /// GET يعيد المحاولة إذا الراوتر مشغول
+    func getRetrying(_ path: String, tries: Int = 4) async throws -> [String: String] {
+        var lastError: Error = RouterError.badResponse
+        for i in 0..<tries {
+            do { return try await get(path) }
+            catch let e as RouterError { throw e }
+            catch { lastError = error; try? await Task.sleep(nanoseconds: UInt64(2 + i) * 1_000_000_000) }
+        }
+        throw lastError
     }
 
     func reboot() async throws {

@@ -96,7 +96,7 @@ final class RouterStore: ObservableObject {
     @discardableResult
     func makeBackup(name: String) async throws -> RouterBackup {
         try await ensureLogin()
-        let n = try await client.get("/api/net/net-mode")
+        let n = try await client.getRetrying("/api/net/net-mode")
         guard let mode = n["NetworkMode"], let nb = n["NetworkBand"], let lb = n["LTEBand"] else { throw RouterError.badResponse }
         let b = RouterBackup(name: name, networkMode: mode, networkBand: nb, lteBand: lb)
         backups.insert(b, at: 0)
@@ -121,7 +121,7 @@ final class RouterStore: ObservableObject {
     // MARK: - أدوات للتحسين الذكي
 
     func readSignal() async throws -> [String: String] {
-        do { return try await client.get("/api/device/signal") }
+        do { return try await client.getRetrying("/api/device/signal", tries: 2) }
         catch let e as RouterError where e.needsLogin { try await ensureLogin(); return try await client.get("/api/device/signal") }
     }
 
