@@ -75,6 +75,7 @@ final class RouterStore: ObservableObject {
     @Published var issue: ConnectionIssue? = nil
     @Published var tab: Int = 0
     @Published var onWiFi = true
+    @Published var requestLog: [RequestLog] = []
     private let pathMonitor = NWPathMonitor()
 
     private var client: HuaweiClient
@@ -94,6 +95,35 @@ final class RouterStore: ObservableObject {
             Task { @MainActor in self?.onWiFi = wifi }
         }
         pathMonitor.start(queue: DispatchQueue(label: "path"))
+        client.onLog = { [weak self] entry in
+            Task { @MainActor in
+                guard let self else { return }
+                self.requestLog.insert(entry, at: 0)
+                if self.requestLog.count > 120 { self.requestLog.removeLast(self.requestLog.count - 120) }
+            }
+        }
+    }
+
+    // MARK: - أدوات المطوّرين
+
+    /// GET خام لأي مسار في الراوتر (مستكشف الـAPI)
+    func rawGet(_ path: String) async -> String {
+        client.host = host
+        do {
+            let p = path.hasPrefix("/") ? path : "/" + path
+            if (try? await client.get(p)) == nil { try? await ensureLogin() }
+            return try await client.getRaw(p)
+        } catch {
+            return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    /// يمسح كل بيانات التطبيق (كلمة المرور، النسخ الاحتياطية، الإعدادات) ويرجعه مثل أول تثبيت
+    func resetAll() {
+        stop()
+        Keychain.save("", account: username)
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        backups = []; requestLog = []; history = []; snap = Snapshot(); connected = false; issue = nil; message = nil
     }
 
     private func saveBackups() {

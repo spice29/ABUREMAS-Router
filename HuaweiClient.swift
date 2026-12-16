@@ -52,8 +52,37 @@ enum MiniXML {
 }
 
 /// عميل واجهة Huawei HiLink (مجرّب على فكرة H112-370)
+/// سجل طلب واحد (لأدوات المطوّرين)
+struct RequestLog: Identifiable {
+    let id = UUID()
+    let date = Date()
+    let method: String
+    let path: String
+    let status: String
+    let ms: Int
+    let body: String
+}
+
 final class HuaweiClient {
     var host: String
+    /// يستدعى بعد كل طلب (أدوات المطوّرين)
+    var onLog: ((RequestLog) -> Void)?
+
+    /// ينفذ الطلب ويسجله
+    private func send(_ req: URLRequest, method: String, path: String) async throws -> (Data, URLResponse) {
+        let t0 = Date()
+        do {
+            let (data, resp) = try await session.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let text = String(decoding: data.prefix(4000), as: UTF8.self)
+            let err = MiniXML.tags(text)["code"].map { " · err \($0)" } ?? ""
+            onLog?(RequestLog(method: method, path: path, status: "\(code)" + (text.contains("<error>") ? err : ""), ms: Int(Date().timeIntervalSince(t0) * 1000), body: text))
+            return (data, resp)
+        } catch {
+            onLog?(RequestLog(method: method, path: path, status: (error as? URLError).map { "URLError \($0.code.rawValue)" } ?? "error", ms: Int(Date().timeIntervalSince(t0) * 1000), body: error.localizedDescription))
+            throw error
+        }
+    }
     private let session: URLSession
     private var pendingTokens: [String] = []
 
@@ -91,7 +120,7 @@ final class HuaweiClient {
     func getRaw(_ path: String) async throws -> String {
         var req = URLRequest(url: url(path))
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await send(req, method: "GET", path: path)
         guard let http = resp as? HTTPURLResponse else { throw RouterError.badResponse }
         remember(http)
         guard http.statusCode == 200 else { throw RouterError.http(http.statusCode) }
@@ -131,7 +160,7 @@ final class HuaweiClient {
         req.setValue(tok, forHTTPHeaderField: "__RequestVerificationToken")
         req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
         req.httpBody = Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><request>" + inner + "</request>").utf8)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await send(req, method: "POST", path: path)
         guard let http = resp as? HTTPURLResponse else { throw RouterError.badResponse }
         remember(http)
         let text = String(decoding: data, as: UTF8.self)
