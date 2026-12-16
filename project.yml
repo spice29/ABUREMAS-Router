@@ -15,7 +15,7 @@ targets:
       properties:
         CFBundleDisplayName: ABUREMAS Router
         CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "7"
+        CFBundleVersion: "8"
         CFBundleDevelopmentRegion: ar
         NSLocalNetworkUsageDescription: للاتصال بالراوتر في شبكتك المحلية وقراءة الإشارة
         NSAppTransportSecurity:
