@@ -13,7 +13,19 @@ struct SpeedResult: Codable, Identifiable {
     let nr: Bool
 }
 
-/// اختبار سرعة عن طريق سيرفرات Cloudflare (4 اتصالات متوازية)
+/// سيرفر الاختبار
+enum SpeedServer: String, CaseIterable, Identifiable {
+    case apple, cloudflare
+    var id: String { rawValue }
+    var name: String { self == .apple ? "Apple" : "Cloudflare" }
+    var host: String { self == .apple ? "mensura.cdn-apple.com" : "speed.cloudflare.com" }
+    /// ملف كبير للتحميل (Apple: نفس سيرفر أداة networkQuality في iOS/macOS)
+    var downURL: URL { URL(string: self == .apple ? "https://mensura.cdn-apple.com/api/v1/gm/large" : "https://speed.cloudflare.com/__down?bytes=25000000")! }
+    var upURL: URL { URL(string: self == .apple ? "https://mensura.cdn-apple.com/api/v1/gm/slurp" : "https://speed.cloudflare.com/__up")! }
+    var other: SpeedServer { self == .apple ? .cloudflare : .apple }
+}
+
+/// اختبار سرعة بعدة اتصالات متوازية، والبنق بزمن فتح اتصال TCP
 final class SpeedTester: NSObject, ObservableObject, URLSessionDataDelegate {
     @Published var running = false
     @Published var phase = ""
@@ -21,21 +33,32 @@ final class SpeedTester: NSObject, ObservableObject, URLSessionDataDelegate {
     @Published var down: Double? = nil
     @Published var up: Double? = nil
     @Published var ping: Double? = nil
+    @Published var jitter: Double? = nil
     @Published var error: String? = nil
+    @Published var usedServer: SpeedServer? = nil
 
     private let lock = NSLock()
     private var bytes: Int64 = 0
+    private var badStatus = 0
     private var stopFlag = false
     private lazy var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        c.timeoutIntervalForRequest = 15
+        c.urlCache = nil
+        c.timeoutIntervalForRequest = 20
         c.httpMaximumConnectionsPerHost = 8
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
 
-    private let base = "https://speed.cloudflare.com"
-
+    // عدّ البايتات لحظياً
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let h = response as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
+            lock.lock(); badStatus += 1; lock.unlock()
+            completionHandler(.cancel); return
+        }
+        completionHandler(.allow)
+    }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.lock(); bytes += Int64(data.count); lock.unlock()
     }
@@ -44,76 +67,85 @@ final class SpeedTester: NSObject, ObservableObject, URLSessionDataDelegate {
     }
 
     private func readBytes() -> Int64 { lock.lock(); defer { lock.unlock() }; return bytes }
-    private func resetBytes() { lock.lock(); bytes = 0; lock.unlock() }
-
-    @MainActor
-    func run() async {
-        running = true; error = nil; down = nil; up = nil; ping = nil; live = 0; stopFlag = false
-        defer { running = false; phase = ""; live = 0 }
-
-        phase = "البنق..."
-        ping = await measurePing()
-        if stopFlag { return }
-        guard ping != nil else { error = "ما قدرت أوصل لسيرفر الاختبار. تأكد إن النت شغال."; return }
-
-        phase = "التحميل..."
-        down = await measure(seconds: 10) { [base] in
-            (0..<4).map { _ -> URLSessionTask in self.session.dataTask(with: URL(string: base + "/__down?bytes=200000000")!) }
-        }
-        if stopFlag { return }
-
-        phase = "الرفع..."
-        let blob = Data(count: 25_000_000)
-        up = await measure(seconds: 8) { [base] in
-            (0..<4).map { _ -> URLSessionTask in
-                var r = URLRequest(url: URL(string: base + "/__up")!)
-                r.httpMethod = "POST"
-                r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-                return self.session.uploadTask(with: r, from: blob)
-            }
-        }
-    }
+    private func reset() { lock.lock(); bytes = 0; badStatus = 0; lock.unlock() }
 
     func stop() { stopFlag = true }
 
-    private func measurePing() async -> Double? {
-        var best: Double? = nil
-        for _ in 0..<5 {
-            var r = URLRequest(url: URL(string: base + "/__down?bytes=0")!)
-            r.timeoutInterval = 4
-            let t = Date()
-            if (try? await URLSession.shared.data(for: r)) != nil {
-                let ms = Date().timeIntervalSince(t) * 1000
-                best = min(best ?? ms, ms)
-            }
+    @MainActor
+    func run(server: SpeedServer) async {
+        running = true; error = nil; down = nil; up = nil; ping = nil; jitter = nil; live = 0; stopFlag = false; usedServer = server
+        defer { running = false; phase = ""; live = 0 }
+
+        // البنق: زمن فتح اتصال TCP (مثل الـping الحقيقي)، نتجاهل أول محاولة (DNS)
+        phase = "البنق..."
+        var srv = server
+        var pings = await measurePing(host: srv.host)
+        if pings.isEmpty { srv = srv.other; usedServer = srv; pings = await measurePing(host: srv.host) }
+        guard !pings.isEmpty else { error = "ما قدرت أوصل لسيرفرات الاختبار. تأكد إن النت شغال."; return }
+        let sorted = pings.sorted()
+        ping = sorted[sorted.count / 2]
+        if pings.count > 1 { jitter = zip(pings.dropFirst(), pings).map { abs($0 - $1) }.reduce(0, +) / Double(pings.count - 1) }
+        if stopFlag { return }
+
+        phase = "التحميل..."
+        let firstURL = srv.downURL
+        var d = await measure(seconds: 12, streams: 6) { [weak self] in self?.session.dataTask(with: firstURL) }
+        if d == nil && !stopFlag {
+            srv = srv.other; usedServer = srv
+            phase = "التحميل (سيرفر ثاني)..."
+            let secondURL = srv.downURL
+            d = await measure(seconds: 12, streams: 6) { [weak self] in self?.session.dataTask(with: secondURL) }
         }
-        return best
+        down = d
+        if stopFlag { return }
+
+        phase = "الرفع..."
+        let blob = Data(count: 8_000_000)
+        let upURL = srv.upURL
+        up = await measure(seconds: 10, streams: 4) { [weak self] in
+            var r = URLRequest(url: upURL)
+            r.httpMethod = "POST"
+            r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            return self?.session.uploadTask(with: r, from: blob)
+        }
+        if down == nil || up == nil { error = "جزء من الاختبار ما نجح. جرّب مرة ثانية أو غيّر السيرفر." }
     }
 
-    /// يشغّل المهام ويقيس السرعة بعد أول ثانية (عشان ما يحسب وقت فتح الاتصال)
+    private func measurePing(host: String) async -> [Double] {
+        var out: [Double] = []
+        for i in 0..<7 {
+            if let ms = await TCPPing.measure(host: host, port: 443, timeout: 3), i > 0 { out.append(ms) }
+        }
+        return out
+    }
+
+    /// يشغّل عدة اتصالات، وكل اتصال يخلص يبدأ بداله واحد جديد.
+    /// السرعة تنحسب بعد أول ثانيتين (فترة فتح الاتصالات وتسارع TCP).
     @MainActor
-    private func measure(seconds: Double, make: @escaping () -> [URLSessionTask]) async -> Double? {
-        resetBytes()
-        var tasks = make()
+    private func measure(seconds: Double, streams: Int, make: @escaping () -> URLSessionTask?) async -> Double? {
+        reset()
+        var tasks: [URLSessionTask] = (0..<streams).compactMap { _ in make() }
         tasks.forEach { $0.resume() }
         let start = Date()
-        var warmBytes: Int64 = 0, warmTime: Double = 0
+        let warm: Double = 2
+        var warmBytes: Int64 = -1
         var lastBytes: Int64 = 0, lastTime = start
         while !stopFlag {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 200_000_000)
             let now = Date(), b = readBytes(), el = now.timeIntervalSince(start)
             let inst = Double(b - lastBytes) * 8 / 1_000_000 / max(0.05, now.timeIntervalSince(lastTime))
-            live = live * 0.6 + inst * 0.4
+            live = live == 0 ? inst : live * 0.7 + inst * 0.3
             lastBytes = b; lastTime = now
-            if warmTime == 0 && el >= 1 { warmBytes = b; warmTime = el }
-            // إذا خلصت المهام بدري (سرعة عالية) نشغّل غيرها
-            if tasks.allSatisfy({ $0.state == .completed }) { tasks = make(); tasks.forEach { $0.resume() } }
+            if warmBytes < 0 && el >= warm { warmBytes = b }
+            for i in tasks.indices where tasks[i].state == .completed {
+                if let t = make() { t.resume(); tasks[i] = t }
+            }
             if el >= seconds { break }
         }
         tasks.forEach { $0.cancel() }
-        let el = Date().timeIntervalSince(start)
-        guard warmTime > 0, el > warmTime else { return nil }
-        return Double(readBytes() - warmBytes) * 8 / 1_000_000 / (el - warmTime)
+        let el = Date().timeIntervalSince(start), total = readBytes()
+        guard warmBytes >= 0, el > warm, total > 1_000_000 else { return nil }
+        return Double(total - warmBytes) * 8 / 1_000_000 / (el - warm)
     }
 }
 
@@ -121,6 +153,7 @@ struct SpeedTestView: View {
     @EnvironmentObject var store: RouterStore
     @StateObject private var tester = SpeedTester()
     @AppStorage("speedResults") private var resultsJSON = "[]"
+    @AppStorage("speedServer") private var server = SpeedServer.apple.rawValue
 
     private var results: [SpeedResult] {
         (try? JSONDecoder().decode([SpeedResult].self, from: Data(resultsJSON.utf8))) ?? []
@@ -160,6 +193,19 @@ struct SpeedTestView: View {
                         SummaryBox(title: "رفع", value: tester.up.map { String(format: "%.0f", $0) } ?? "-", color: speedColor(tester.up.map { $0 * 3 }))
                         SummaryBox(title: "بنق ms", value: tester.ping.map { String(format: "%.0f", $0) } ?? "-", color: (tester.ping ?? 999) < 40 ? MetricSpec.colors[0] : (tester.ping ?? 999) < 80 ? MetricSpec.colors[2] : MetricSpec.colors[4])
                     }
+                    HStack {
+                        if let j = tester.jitter { Text(verbatim: String(format: "Jitter %.0f ms", j)) }
+                        Spacer()
+                        if let u = tester.usedServer { Text(verbatim: "Server: " + u.name) }
+                    }
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+                    .environment(\.layoutDirection, .leftToRight)
+
+                    Picker("السيرفر", selection: $server) {
+                        ForEach(SpeedServer.allCases) { Text(verbatim: $0.name).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(tester.running)
 
                     if let e = tester.error { Text(e).foregroundStyle(.red).font(.footnote) }
 
@@ -176,7 +222,7 @@ struct SpeedTestView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } footer: {
-                Text("الاختبار عن طريق سيرفرات Cloudflare، ويستهلك تقريباً 200 إلى 600 MB حسب سرعتك. السرعة ممكن تختلف عن الواي فاي إذا الجهاز بعيد عن الراوتر.")
+                Text("سيرفر Apple هو نفس اللي يستخدمه iOS لقياس جودة الشبكة، وغالباً أقرب لك. إذا فشل سيرفر يجرب الثاني تلقائياً. يستهلك تقريباً 200 إلى 700 MB حسب سرعتك. للقياس الأدق خل الجهاز قريب من الراوتر.")
             }
 
             if !results.isEmpty {
@@ -204,7 +250,7 @@ struct SpeedTestView: View {
     }
 
     private func runAndSave() async {
-        await tester.run()
+        await tester.run(server: SpeedServer(rawValue: server) ?? .apple)
         guard let d = tester.down, let u = tester.up else { return }
         let s = store.snap
         var list = results
