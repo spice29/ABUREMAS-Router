@@ -196,6 +196,7 @@ final class RouterStore: ObservableObject {
 
     func testLogin() async -> String {
         client.host = host
+        guard !password.isEmpty else { return "❌ اكتب كلمة مرور الراوتر أول" }
         do { try await client.login(username: username, password: password); start(); return "✅ تم تسجيل الدخول" }
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
     }

@@ -387,7 +387,7 @@ struct SettingsView: View {
             Section("الراوتر") {
                 TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("كلمة المرور", text: $pass)
+                SecureField("كلمة المرور", text: $pass, prompt: Text("كلمة المرور").foregroundColor(.gray))
             }
             Section {
                 Button {
@@ -396,6 +396,10 @@ struct SettingsView: View {
                     Task { result = await store.testLogin(); testing = false }
                 } label: {
                     HStack { Text("حفظ وتسجيل الدخول"); Spacer(); if testing { ProgressView() } }
+                }
+                .disabled(pass.isEmpty || testing)
+                if pass.isEmpty {
+                    Label("اكتب كلمة مرور الراوتر أول", systemImage: "key").font(.callout).foregroundStyle(.orange)
                 }
                 if let r = result { Text(r).font(.callout) }
             } footer: {
