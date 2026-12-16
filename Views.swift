@@ -73,6 +73,8 @@ struct Tile<Content: View>: View {
             Text(title)
                 .font(.system(size: 13, weight: .heavy))
                 .foregroundStyle(.black)
+                .lineLimit(1).minimumScaleFactor(0.55)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity).padding(.vertical, 7)
                 .background(Color(red: 0.29, green: 0.50, blue: 0.78))
             content
@@ -137,46 +139,47 @@ struct DashboardView: View {
                 }
                 if let m = store.message, !m.hasPrefix("⚠️") {
                     Text(m).font(.callout.bold()).frame(maxWidth: .infinity).padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : Color.red.opacity(0.35)))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(m.hasPrefix("✅") ? Color.green.opacity(0.35) : m.hasPrefix("⏳") ? Color.blue.opacity(0.35) : Color.red.opacity(0.35)))
                 }
                 header(sn)
+                if !sn.hasNR && store.connected { Enable5GButton() }
                 KeyMetricsSection(sn: sn)
                 statusStrip(sn)
                 HistoryChart(points: store.history)
 
                 LazyVGrid(columns: cols3, spacing: 8) {
-                    Tile(title: "PCI") { Text(sn.s("pci") ?? "-").bold() }
-                    Tile(title: "CELL ID") { Text(sn.s("cell_id") ?? "-").bold().minimumScaleFactor(0.6) }
-                    Tile(title: "eNBID/Cell") { Text(enb(sn)).bold() }
-                    Tile(title: "Mode") { Pill(text: mode(sn), color: sn.hasNR ? Color.purple : Grade.excellent.color) }
-                    Tile(title: "TAC") { Text(sn.s("tac") ?? sn.s("lac") ?? "-").bold() }
-                    Tile(title: "Antenna") { Pill(text: sn.antenna, color: sn.antenna == "External" ? Grade.excellent.color : Color(red: 0.25, green: 0.3, blue: 0.9)) }
+                    Tile(title: "رقم الخلية PCI") { Text(sn.s("pci") ?? "-").bold() }
+                    Tile(title: "معرّف الخلية") { Text(sn.s("cell_id") ?? "-").bold().minimumScaleFactor(0.6) }
+                    Tile(title: "البرج / القطاع") { Text(enb(sn)).bold() }
+                    Tile(title: "نوع الشبكة") { Pill(text: mode(sn), color: sn.hasNR ? Color.purple : Grade.excellent.color) }
+                    Tile(title: "رمز المنطقة TAC") { Text(sn.s("tac") ?? sn.s("lac") ?? "-").bold() }
+                    Tile(title: "الهوائي") { Pill(text: sn.antenna, color: sn.antenna == "خارجي" ? Grade.excellent.color : Color(red: 0.25, green: 0.3, blue: 0.9)) }
                 }
 
                 LazyVGrid(columns: cols2, spacing: 8) {
-                    MetricTile(title: "RSSI", kind: "rssi", value: sn.s("rssi"))
-                    MetricTile(title: "4G-RSRP", kind: "rsrp", value: sn.s("rsrp"))
-                    MetricTile(title: "4G-RSRQ", kind: "rsrq", value: sn.s("rsrq"))
-                    MetricTile(title: "4G-SINR", kind: "sinr", value: sn.s("sinr"))
+                    MetricTile(title: "الاستقبال الكلي RSSI", kind: "rssi", value: sn.s("rssi"))
+                    MetricTile(title: "قوة الإشارة 4G", kind: "rsrp", value: sn.s("rsrp"))
+                    MetricTile(title: "جودة الإشارة 4G", kind: "rsrq", value: sn.s("rsrq"))
+                    MetricTile(title: "نقاء الإشارة 4G", kind: "sinr", value: sn.s("sinr"))
                 }
 
-                Tile(title: "4G-TXPower") {
+                Tile(title: "قوة إرسال الراوتر 4G") {
                     Pill(text: sn.s("txpower").map { $0.replacingOccurrences(of: "dBm", with: "").replacingOccurrences(of: " ", with: ", ").replacingOccurrences(of: ":", with: ": ") } ?? "-", color: Grade.excellent.color)
                 }
 
                 let mcs = Fmt.carrierValues(sig, match: "mcs")
                 let tbs = Fmt.carrierValues(sig, match: "tbs")
                 LazyVGrid(columns: cols2, spacing: 8) {
-                    Tile(title: "4G-MCS") { carrierRow(mcs, max: 28) }
-                    if !tbs.isEmpty { Tile(title: "4G-TBS") { carrierRow(tbs, max: 26) } }
-                    Tile(title: "Transmission Mode") { Pill(text: sn.s("transmode") ?? "-", color: Grade.excellent.color) }
-                    if let scc = sn.s("scc_pci") { Tile(title: "SCC PCI (CA)") { Pill(text: scc, color: Grade.veryGood.color) } }
-                    Tile(title: "QAM") {
+                    Tile(title: "مستوى الترميز 4G (MCS)") { carrierRow(mcs, max: 28) }
+                    if !tbs.isEmpty { Tile(title: "حجم البيانات 4G (TBS)") { carrierRow(tbs, max: 26) } }
+                    Tile(title: "وضع الإرسال") { Pill(text: sn.s("transmode") ?? "-", color: Grade.excellent.color) }
+                    if let scc = sn.s("scc_pci") { Tile(title: "خلية التجميع الإضافية") { Pill(text: scc, color: Grade.veryGood.color) } }
+                    Tile(title: "التضمين QAM (تحميل / رفع)") {
                         let dl = mcs.filter { $0.0.contains("⇓") }.map(\.1).max()
                         let ul = mcs.filter { $0.0.contains("⇑") }.map(\.1).max()
                         HStack(spacing: 6) { qamPill(Fmt.qamDL(dl)); qamPill(Fmt.qamUL(ul)) }
                     }
-                    Tile(title: "CQI") {
+                    Tile(title: "جودة القناة CQI") {
                         HStack(spacing: 6) {
                             ForEach(["cqi0", "cqi1"], id: \.self) { k in
                                 let v = Fmt.cqi(sn.s(k))
@@ -187,36 +190,40 @@ struct DashboardView: View {
                 }
 
                 LazyVGrid(columns: cols2, spacing: 8) {
-                    Tile(title: "Frequency") { Pill(text: freq(sn), color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
-                    Tile(title: "4G-Frequency") { Pill(text: "DL: \(sn.s("ltedlfreq") ?? "-") UL: \(sn.s("lteulfreq") ?? "-")", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
-                    Tile(title: "4G-DL/UL BW") { Pill(text: bw(sn), color: Grade.excellent.color) }
-                    Tile(title: "4G-EARFCN") { Pill(text: (sn.s("earfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
+                    Tile(title: "التردد") { Pill(text: freq(sn), color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                    Tile(title: "تردد 4G (قناة الراوتر)") { Pill(text: "DL: \(sn.s("ltedlfreq") ?? "-") UL: \(sn.s("lteulfreq") ?? "-")", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                    Tile(title: "عرض النطاق 4G (تحميل / رفع)") { Pill(text: bw(sn), color: Grade.excellent.color) }
+                    Tile(title: "رقم القناة 4G") { Pill(text: (sn.s("earfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("5G NR (N78)").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("الجيل الخامس 5G (n78)").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                     if sn.hasNR {
                         let nmcs = Fmt.carrierValues(sig, match: "mcs", nr: true)
                         LazyVGrid(columns: cols2, spacing: 8) {
-                            MetricTile(title: "5G-RSRP", kind: "rsrp", value: sn.s("nrrsrp"))
-                            MetricTile(title: "5G-RSRQ", kind: "rsrq", value: sn.s("nrrsrq"))
-                            MetricTile(title: "5G-SINR", kind: "sinr", value: sn.s("nrsinr"))
-                            Tile(title: "5G-MCS") { carrierRow(nmcs, max: 27) }
-                            Tile(title: "5G QAM") {
+                            MetricTile(title: "قوة الإشارة 5G", kind: "rsrp", value: sn.s("nrrsrp"))
+                            MetricTile(title: "جودة الإشارة 5G", kind: "rsrq", value: sn.s("nrrsrq"))
+                            MetricTile(title: "نقاء الإشارة 5G", kind: "sinr", value: sn.s("nrsinr"))
+                            Tile(title: "مستوى الترميز 5G (MCS)") { carrierRow(nmcs, max: 27) }
+                            Tile(title: "التضمين 5G (تحميل / رفع)") {
                                 let dl = nmcs.filter { $0.0.contains("⇓") }.map(\.1).max()
                                 let ul = nmcs.filter { $0.0.contains("⇑") }.map(\.1).max()
                                 HStack(spacing: 6) { qamPill(Fmt.qamDL(dl)); qamPill(Fmt.qamUL(ul)) }
                             }
-                            Tile(title: "5G-Frequency") { Pill(text: "DL: \(Fmt.mhz(sn.s("nrdlfreq"))) UL: \(Fmt.mhz(sn.s("nrulfreq")))", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
-                            Tile(title: "5G-ARFCN") { Pill(text: (sn.s("nrearfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
-                            Tile(title: "5G-DL/UL BW") { Pill(text: "\(sn.s("nrdlbandwidth") ?? "-")/\(sn.s("nrulbandwidth") ?? "-")", color: Grade.excellent.color) }
+                            Tile(title: "تردد 5G") { Pill(text: "DL: \(Fmt.mhz(sn.s("nrdlfreq"))) UL: \(Fmt.mhz(sn.s("nrulfreq")))", color: Color(red: 0.47, green: 0.96, blue: 0.49)) }
+                            Tile(title: "رقم القناة 5G") { Pill(text: (sn.s("nrearfcn") ?? "-").replacingOccurrences(of: ":", with: ": "), color: Grade.excellent.color) }
+                            Tile(title: "عرض النطاق 5G (تحميل / رفع)") { Pill(text: "\(sn.s("nrdlbandwidth") ?? "-")/\(sn.s("nrulbandwidth") ?? "-")", color: Grade.excellent.color) }
                         }
-                        Tile(title: "5G-TXPower") {
+                        Tile(title: "قوة إرسال الراوتر 5G") {
                             Pill(text: sn.s("nrtxpower").map { $0.replacingOccurrences(of: "dBm", with: "").replacingOccurrences(of: " ", with: ", ").replacingOccurrences(of: ":", with: ": ") } ?? "-", color: Color.purple)
                         }
                     } else {
-                        Text("الـ5G غير متصل حالياً").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                        VStack(spacing: 10) {
+                            Text("الـ5G غير متصل حالياً").foregroundStyle(.secondary)
+                            Enable5GButton()
+                        }
+                        .frame(maxWidth: .infinity).padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
                     }
                 }
 
@@ -241,14 +248,14 @@ struct DashboardView: View {
     // الهيدر: المشغّل والدولة ونوع الشبكة والسرعة
     @ViewBuilder func header(_ sn: Snapshot) -> some View {
         let pn = sn.plmn["Numeric"] ?? sn.s("plmn") ?? ""
-        let op = sn.plmn["ShortName"] ?? sn.plmn["FullName"] ?? Fmt.operators[pn] ?? "-"
+        let op = Fmt.operatorsAr[pn] ?? sn.plmn["ShortName"] ?? sn.plmn["FullName"] ?? "-"
         let typ = sn.status["CurrentNetworkTypeEx"]
-        let lt = sn.hasNR ? "NR NSA (5G)" : typ == "1011" ? "LTE CA (4G+)" : typ == "101" ? "LTE (4G)" : "LTE"
+        let lt = sn.hasNR ? "5G مع 4G" : typ == "1011" ? "4G+ تجميع" : "4G"
         VStack(spacing: 8) {
             HStack(alignment: .bottom) {
                 VStack(spacing: 4) {
                     SignalBars(level: SignalBars.level(sn.s("rsrp")), colors: [.red, .orange, .yellow, Color(red: 0.55, green: 0.76, blue: 0.29), .green])
-                    Text("\(lt) B\(sn.s("band") ?? "-")").font(.caption.bold()).foregroundStyle(.red)
+                    Text(verbatim: "\(lt) · B\(sn.s("band") ?? "-")").font(.caption.bold()).foregroundStyle(.red)
                 }
                 Spacer()
                 VStack(spacing: 4) {
@@ -265,13 +272,18 @@ struct DashboardView: View {
             HStack {
                 Label(Fmt.mbps(sn.traffic["CurrentDownloadRate"]), systemImage: "arrow.down.circle.fill").foregroundStyle(.green)
                 Spacer()
-                Text("Mbps").font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Text("السرعة الحالية").font(.caption2.bold())
+                    Text(verbatim: "Mbps").font(.caption2)
+                }
+                .foregroundStyle(.secondary)
                 Spacer()
                 Label(Fmt.mbps(sn.traffic["CurrentUploadRate"]), systemImage: "arrow.up.circle.fill").foregroundStyle(.cyan)
             }
             .font(.title3.monospacedDigit().bold())
-            Text("NetMode: \(sn.netMode["NetworkMode"] ?? "-")  LTEBand: \(sn.netMode["LTEBand"] ?? "-")  Mode: \(sn.s("mode") ?? "-")")
-                .font(.caption2.monospaced()).foregroundStyle(.red.opacity(0.9))
+            Text("وضع الشبكة: \(Fmt.netModeName(sn.netMode["NetworkMode"]))  ·  الباندات: \(Fmt.isAuto(sn.netMode["LTEBand"]) ? "تلقائي" : Fmt.bands(sn.netMode["LTEBand"]).map { "B\($0)" }.joined(separator: "+"))")
+                .font(.caption.bold()).foregroundStyle(.red.opacity(0.9))
+                .environment(\.layoutDirection, .rightToLeft)
         }
         .padding(12)
         .background(LinearGradient(colors: [Color(red: 0.04, green: 0.04, blue: 0.09), Color(red: 0.17, green: 0.17, blue: 0.29), Color(red: 0.04, green: 0.04, blue: 0.09)], startPoint: .top, endPoint: .bottom))
@@ -281,16 +293,16 @@ struct DashboardView: View {
 
     @ViewBuilder func statusStrip(_ sn: Snapshot) -> some View {
         let st = sn.status
-        let conn = st["ConnectionStatus"] == "901" ? "Connected" : st["ConnectionStatus"] == "902" ? "Disconnected" : st["ConnectionStatus"]
+        let conn = st["ConnectionStatus"] == "901" ? "متصل" : st["ConnectionStatus"] == "902" ? "غير متصل" : st["ConnectionStatus"]
         let dns = st["PrimaryDns"].map { $0 + (st["SecondaryDns"].map { " / " + $0 } ?? "") }
-        let parts = [sn.info["DeviceName"], sn.info["SoftwareVersion"], conn, Fmt.duration(sn.traffic["CurrentConnectTime"]), st["WanIPAddress"], dns].compactMap { $0 }
+        let parts = [sn.info["DeviceName"], sn.info["SoftwareVersion"].map { "إصدار " + $0 }, conn, Fmt.duration(sn.traffic["CurrentConnectTime"]).map { "مدة الاتصال " + $0 }, st["WanIPAddress"].map { "IP " + $0 }, dns.map { "DNS " + $0 }].compactMap { $0 }
         let lb = sn.netMode["LTEBand"]
         VStack(spacing: 0) {
             Text(parts.map { "( \($0) )" }.joined(separator: " "))
                 .font(.caption.bold()).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity).padding(8)
-                .background(conn == "Disconnected" ? Grade.bad.color : Color(red: 0.23, green: 0.51, blue: 0.15))
-            Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "Auto" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: " + ") + (sn.netMode["NetworkMode"] == "03" ? " · Force 4G" : ""))
+                .background(conn == "غير متصل" ? Grade.bad.color : Color(red: 0.23, green: 0.51, blue: 0.15))
+            Text(verbatim: "الباندات: " + (lb == nil ? "-" : Fmt.isAuto(lb) ? "تلقائي" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: " + ")) + (sn.netMode["NetworkMode"] == "03" ? " · 4G فقط" : ""))
                 .font(.headline).frame(maxWidth: .infinity).padding(8)
                 .background(Color(red: 0.49, green: 0.14, blue: 0.09))
         }
@@ -444,8 +456,8 @@ struct HistoryChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("RSRP", systemImage: "circle.fill").foregroundStyle(.cyan)
-                Label("SINR", systemImage: "circle.fill").foregroundStyle(.green)
+                Label("القوة RSRP", systemImage: "circle.fill").foregroundStyle(.cyan)
+                Label("النقاء SINR", systemImage: "circle.fill").foregroundStyle(.green)
                 Spacer()
                 Text("آخر \(max(1, points.count * 2 / 60)) دقيقة تقريباً").foregroundStyle(.secondary)
             }
@@ -562,7 +574,10 @@ struct KeyMetricCard: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text(verbatim: spec.title).font(.system(size: 17, weight: .heavy, design: .rounded))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(spec.arabic).font(.system(size: 16, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(verbatim: spec.title).font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                    }
                     Text(verbatim: tag).font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Capsule().fill(tag == "5G" ? Color.purple : Color.blue))

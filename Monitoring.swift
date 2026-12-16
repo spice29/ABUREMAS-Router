@@ -240,6 +240,8 @@ final class AlertCenter: ObservableObject {
     @AppStorage("alertWeakLimit") var weakLimit: Double = -105
     @AppStorage("alertDisconnect") var onDisconnect = false
     @AppStorage("alertUsage") var onUsage = false
+    @AppStorage("autoRestore5G") var autoRestore = false
+    @AppStorage("autoRestoreMinutes") var restoreMinutes: Double = 3
     @AppStorage("autoReboot5G") var autoReboot = false
     @AppStorage("autoRebootMinutes") var autoRebootMinutes: Double = 10
 
@@ -247,6 +249,7 @@ final class AlertCenter: ObservableObject {
     private var nrLostAt: Date? = nil
     private var lastFired: [String: Date] = [:]
     private var lastAutoReboot = Date.distantPast
+    private var lastRestore = Date.distantPast
     private var weakSince: Date? = nil
 
     init() {
@@ -287,6 +290,14 @@ final class AlertCenter: ObservableObject {
             }
         }
         lastNR = nr
+
+        // يرجّع 5G تلقائياً بالقفل على باند المرساة (مرة كل نص ساعة كحد أقصى)
+        if autoRestore, !store.busy, let lost = nrLostAt, Date().timeIntervalSince(lost) > restoreMinutes * 60,
+           Date().timeIntervalSince(lastRestore) > 1800 {
+            lastRestore = Date()
+            fire("restore5g", "أحاول أرجّع 5G 🔁", "5G طايح من \(Int(restoreMinutes)) دقائق، بقفل على باند المرساة", cooldown: 0)
+            Task { _ = await store.enable5G(quiet: true) }
+        }
 
         // ريستارت تلقائي إذا 5G طايح مدة طويلة (مرة وحدة بالساعة كحد أقصى)
         if autoReboot, let lost = nrLostAt, Date().timeIntervalSince(lost) > autoRebootMinutes * 60,
@@ -329,6 +340,16 @@ struct AlertsView: View {
                 Text("التنبيهات تشتغل والتطبيق مفتوح أو قبل لا يوقفه iOS بالخلفية.")
             }
             Section {
+                Toggle("رجّع 5G تلقائياً إذا طاح", isOn: $alerts.autoRestore)
+                if alerts.autoRestore {
+                    Stepper(value: $alerts.restoreMinutes, in: 1 ... 30, step: 1) {
+                        Text("بعد \(Int(alerts.restoreMinutes)) دقيقة من السقوط")
+                    }
+                }
+            } footer: {
+                Text("يقفل على باند المرساة (مثل B20) ويطفي Force 4G، بدون ريستارت. مرة كل نص ساعة كحد أقصى، وإذا ما زبط يرجّع إعدادك.")
+            }
+            Section {
                 Toggle("ريستارت تلقائي إذا طاح 5G", isOn: $alerts.autoReboot)
                 if alerts.autoReboot {
                     Stepper(value: $alerts.autoRebootMinutes, in: 3 ... 60, step: 1) {
@@ -345,6 +366,7 @@ struct AlertsView: View {
         .onChange(of: alerts.onDisconnect) { if $0 { alerts.requestPermission() } }
         .onChange(of: alerts.onUsage) { if $0 { alerts.requestPermission() } }
         .onChange(of: alerts.autoReboot) { if $0 { alerts.requestPermission() } }
+        .onChange(of: alerts.autoRestore) { if $0 { alerts.requestPermission() } }
     }
 }
 

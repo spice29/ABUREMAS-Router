@@ -80,7 +80,7 @@ final class RouterStore: ObservableObject {
 
     var client: HuaweiClient
     private var loop: Task<Void, Never>? = nil
-    private var tick = 0
+    var tick = 0
     let logger: SignalLogger
     let alerts: AlertCenter
 
@@ -221,13 +221,14 @@ final class RouterStore: ObservableObject {
                 if let v = try? await client.get("/api/device/information") { n.info = v }
                 if let v = try? await client.get("/api/net/current-plmn") { n.plmn = v }
                 if let a = try? await client.get("/api/device/antenna_type") {
-                    n.antenna = (a["antenna1type"] == "1" || a["antenna2type"] == "1") ? "External" : (a["antenna1type"] == nil ? "-" : "Internal")
+                    n.antenna = (a["antenna1type"] == "1" || a["antenna2type"] == "1") ? "خارجي" : (a["antenna1type"] == nil ? "-" : "داخلي")
                 }
             }
             if tick % 60 == 30, alerts.onUsage, let m = try? await client.get("/api/monitoring/month_statistics") { alerts.checkUsage(m) }
             n.updated = Date()
             snap = n
             logger.record(n)
+            learnAnchor(n)
             alerts.check(n, store: self)
             history.append((Date(), Fmt.num(n.s("rsrp")), Fmt.num(n.s("sinr"))))
             if history.count > 180 { history.removeFirst(history.count - 180) }

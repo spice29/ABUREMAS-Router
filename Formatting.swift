@@ -117,8 +117,12 @@ enum Fmt {
     static func qamUL(_ m: Int?) -> String { guard let m else { return "-" }; return m <= 10 ? "QPSK" : m <= 20 ? "16QAM" : "64QAM" }
 
     static let operators = ["42001": "STC", "42003": "Mobily", "42004": "Zain", "42005": "Virgin", "42006": "Lebara"]
-    static let countries = ["420": "Kingdom Saudi Arabia", "424": "United Arab Emirates", "415": "Lebanon", "416": "Jordan",
-                            "419": "Kuwait", "422": "Oman", "426": "Bahrain", "427": "Qatar"]
+    static let operatorsAr = ["42001": "STC", "42003": "موبايلي", "42004": "زين", "42005": "فيرجن", "42006": "ليبارا"]
+    static let countries = ["420": "السعودية", "424": "الإمارات", "415": "لبنان", "416": "الأردن",
+                            "419": "الكويت", "422": "عُمان", "426": "البحرين", "427": "قطر"]
+    static func netModeName(_ m: String?) -> String {
+        switch m { case "00": return "تلقائي"; case "03": return "4G فقط"; case "08": return "5G فقط"; case "0803", "0308": return "5G + 4G"; case nil: return "-"; default: return m! }
+    }
 }
 
 // MARK: - مقاييس الإشارة المهمة وحدودها (عدّل الأرقام من هنا)
@@ -127,6 +131,9 @@ struct MetricSpec {
     let key: String          // اسم الحقل في الراوتر
     let title: String        // العنوان
     let unit: String
+    var arabic: String {
+        switch key { case "rsrp": return "قوة الإشارة"; case "sinr": return "نقاء الإشارة"; case "rsrq": return "جودة الإشارة"; case "rssi": return "الاستقبال الكلي"; default: return title }
+    }
     /// الحدود من الأعلى للأقل: [ممتاز، جيد جداً، جيد، متوسط] — أقل من آخر رقم = ضعيف
     let limits: [Double]
 

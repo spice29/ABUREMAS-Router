@@ -28,11 +28,12 @@ struct BandsView: View {
     var body: some View {
         let lb = store.snap.netMode["LTEBand"]
         List {
+            AnchorSection()
             Section {
                 HStack {
                     Text("الحالي")
                     Spacer()
-                    Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "Auto" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: "+"))
+                    Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "تلقائي" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: "+"))
                         .bold().foregroundStyle(.orange)
                 }
                 HStack {
