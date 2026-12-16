@@ -387,7 +387,7 @@ struct SettingsView: View {
             Section("الراوتر") {
                 TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("كلمة المرور", text: $pass, prompt: Text("كلمة المرور").foregroundColor(.gray))
+                PasswordField(title: "كلمة المرور", text: $pass)
             }
             Section {
                 Button {

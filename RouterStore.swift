@@ -194,6 +194,8 @@ final class RouterStore: ObservableObject {
         }
     }
 
+    var loginMethod: String { client.lastLoginMethod }
+
     func testLogin() async -> String {
         client.host = host
         guard !password.isEmpty else { return "❌ اكتب كلمة مرور الراوتر أول" }

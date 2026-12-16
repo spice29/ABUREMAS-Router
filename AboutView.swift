@@ -99,6 +99,7 @@ struct AboutView: View {
             "iOS \(UIDevice.current.systemVersion) — \(UIDevice.current.model)",
             "Router: \(i["DeviceName"] ?? "-") | FW: \(i["SoftwareVersion"] ?? "-") | WebUI: \(i["WebUIVersion"] ?? "-")",
             "Operator: \(store.snap.plmn["Numeric"] ?? "-") | Band: B\(store.snap.s("band") ?? "-") | 5G: \(store.snap.hasNR ? "yes" : "no")",
+            "Login: \(store.loginMethod)",
             "Connected: \(store.connected ? "yes" : "no")" + (store.issue.map { " | Issue: \($0.title)" } ?? "")
         ].joined(separator: "\n")
     }

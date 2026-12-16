@@ -177,7 +177,7 @@ struct OnboardingView: View {
             VStack(spacing: 10) {
                 TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("كلمة المرور", text: $pass)
+                PasswordField(title: "كلمة المرور", text: $pass)
             }
             .textFieldStyle(.roundedBorder)
             .padding(.horizontal, 28)
@@ -195,5 +195,26 @@ struct OnboardingView: View {
             Spacer(); Spacer()
         }
         .frame(maxWidth: 520)
+    }
+}
+
+/// خانة كلمة مرور مع زر إظهار/إخفاء
+struct PasswordField: View {
+    let title: String
+    @Binding var text: String
+    @State private var show = false
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if show { TextField(title, text: $text) } else { SecureField(title, text: $text) }
+            }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .environment(\.layoutDirection, .leftToRight)
+            Button { show.toggle() } label: {
+                Image(systemName: show ? "eye.slash" : "eye").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }

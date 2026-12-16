@@ -146,20 +146,45 @@ final class HuaweiClient {
         (try? await get("/api/user/state-login"))?["State"] == "0"
     }
 
+    /// آخر طريقة دخول نجحت، نجربها أول المرة الجاية عشان ما نضيّع محاولات
+    private var preferredMethod: String {
+        get { UserDefaults.standard.string(forKey: "loginMethod") ?? "scram" }
+        set { UserDefaults.standard.set(newValue, forKey: "loginMethod") }
+    }
+    private(set) var lastLoginMethod: String = "-"
+
     func login(username: String, password: String) async throws {
         pendingTokens.removeAll()
         _ = try? await getRaw("/html/home.html") // يثبت كوكي الجلسة
         let state = (try? await get("/api/user/state-login")) ?? [:]
-        if state["State"] == "0" { return }
-        // نجرب SCRAM (الفيرموير الجديد) أول، وإذا ما يدعمه نرجع للطريقة القديمة (password_type 4)
-        do {
-            try await scramLogin(username: username, password: password)
-        } catch let e as RouterError {
-            // أخطاء كلمة المرور/الحظر ما نعيد فيها، غيرها نجرب الطريقة القديمة
-            if case .api(let code) = e, code.hasPrefix("108") { throw e }
-            try await legacyLogin(username: username, password: password, type: state["password_type"] ?? "4")
+        if state["State"] == "0" { lastLoginMethod = "session"; return }
+        let type = state["password_type"] ?? "4"
+
+        // نجرب الطريقتين: الجديدة (SCRAM) والقديمة (password_type). بعض النسخ ترد على الطريقة
+        // اللي ما تدعمها بخطأ "كلمة مرور غلط"، فما نوقف عند أول رفض.
+        let order = preferredMethod == "legacy" ? ["legacy", "scram"] : ["scram", "legacy"]
+        var lastError: Error = RouterError.loginFailed("ما ضبط الدخول")
+        for method in order {
+            do {
+                if method == "scram" { try await scramLogin(username: username, password: password) }
+                else { try await legacyLogin(username: username, password: password, type: type) }
+                if await isLoggedIn() {
+                    preferredMethod = method
+                    lastLoginMethod = method
+                    return
+                }
+                lastError = RouterError.loginFailed("الراوتر ما أكّد الدخول")
+            } catch let e as RouterError {
+                lastError = e
+                // حظر مؤقت أو أحد ثاني داخل: ما نجرب أكثر عشان ما يطول الحظر
+                if case .api(let code) = e, ["108003", "108009", "108010"].contains(code) { throw e }
+            } catch {
+                lastError = error
+            }
+            pendingTokens.removeAll()
+            _ = try? await getRaw("/html/home.html")
         }
-        if !(await isLoggedIn()) { throw RouterError.loginFailed("الراوتر ما أكّد الدخول") }
+        throw lastError
     }
 
     private func legacyLogin(username: String, password: String, type: String) async throws {
