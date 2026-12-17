@@ -27,7 +27,7 @@ struct DeveloperProfile: Identifiable {
             name: "أبو ريماس",
             initials: "أر",
             role: "مؤسس التطبيق — فكرة وتصميم وبرمجة",
-            bio: "مبرمج ومصمم ومهندس شبكات، مهتم بالذكاء الاصطناعي والطباعة ثلاثية الأبعاد. يبني أدواته وتطبيقاته بنفسه.",
+            bio: "مهندس شبكات ومبرمج ومصمم، متخصص في شبكات الجيل الرابع والخامس والراوترات، ومهتم بالذكاء الاصطناعي وتطوير تطبيقات الآيفون والآيباد. يبني أدواته وتطبيقاته بنفسه.",
             colors: [Color(red: 0.16, green: 0.72, blue: 0.95), Color(red: 0.36, green: 0.30, blue: 0.95)],
             socials: [
                 SocialLink(name: "X", handle: "@mofarih", url: "https://x.com/mofarih", glyph: "𝕏", symbol: nil, color: .black),

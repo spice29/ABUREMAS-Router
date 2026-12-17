@@ -4,6 +4,7 @@ import SwiftUI
 // MARK: - سيري والاختصارات
 // كل أمر يستخدم نفس محرك التطبيق (RouterStore.shared) ويرجع جملة يقولها سيري.
 
+@MainActor
 private func resultText(_ store: RouterStore) -> String {
     let m = store.message ?? "تم"
     return m.replacingOccurrences(of: "✅ ", with: "").replacingOccurrences(of: "❌ ", with: "").replacingOccurrences(of: "⏳ ", with: "")
