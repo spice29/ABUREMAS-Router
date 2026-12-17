@@ -123,6 +123,7 @@ struct BandsView: View {
         }
         .onAppear { sync() }
         .onChange(of: store.snap.netMode["LTEBand"]) { _ in if !synced { sync() } }
+        .onChange(of: store.snap.netMode["NetworkMode"]) { force4G = $0 == "03" }
     }
 
     private func sync() {

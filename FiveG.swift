@@ -69,6 +69,72 @@ extension RouterStore {
     }
 }
 
+extension RouterStore {
+    /// مفتاح الفايف جي: يغيّر «وضع الشبكة» فقط (تلقائي = 5G+4G، أو 4G فقط) ويخلي الباندات مثل ما هي
+    func set5G(_ on: Bool) async {
+        guard !busy else { return }
+        busy = true
+        do {
+            message = on ? "⏳ أفتح الفايف جي..." : "⏳ أقفل الفايف جي..."
+            let cur = try await withSession { try await client.getRetrying("/api/net/net-mode") }
+            let nb = cur["NetworkBand"] ?? "3FFFFFFF"
+            let lb = cur["LTEBand"] ?? "7FFFFFFFFFFFFFFF"
+            try await withSession { try await client.setNetMode(mode: on ? "00" : "03", netBand: nb, lteBand: lb) }
+            tick = 0
+            await refresh()
+            if !on { message = "✅ الفايف جي مقفول، الراوتر على فور جي بس"; busy = false; return }
+            // ننتظر لين يطلع الفايف جي (حتى 30 ثانية)
+            for _ in 0..<10 {
+                if snap.hasNR { break }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await refresh()
+            }
+            busy = false
+            if snap.hasNR {
+                message = "✅ الفايف جي شغال على B\(snap.s("band") ?? "-")"
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                // مفتوح بس ما طلع: غالباً الباند المقفول ما يشغّل 5G، نقفل على باند التشغيل
+                message = "⏳ الفايف جي مفتوح بس ما طلع على B\(snap.s("band") ?? "-")، بجرب باند التشغيل..."
+                await enable5G(quiet: true)
+            }
+        } catch {
+            busy = false
+            message = errText(error)
+        }
+    }
+}
+
+/// مفتاح الفايف جي المستقل (تشغيل / إيقاف)
+struct FiveGSwitch: View {
+    @EnvironmentObject var store: RouterStore
+    var body: some View {
+        let mode = store.snap.netMode["NetworkMode"]
+        let enabled = mode != "03"
+        let active = store.snap.hasNR
+        let color: Color = !enabled ? .gray : active ? Color(red: 0, green: 0.85, blue: 0.45) : .orange
+        HStack(spacing: 12) {
+            Image(systemName: enabled ? "5.circle.fill" : "5.circle")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("الفايف جي").font(.system(size: 18, weight: .heavy, design: .rounded))
+                Text(!enabled ? "مقفول — الراوتر على فور جي بس"
+                     : active ? "شغال الحين على B\(store.snap.s("band") ?? "-") + n78"
+                     : store.busy ? "لحظة..." : "مفتوح بس ما طلع — اضغط «شغّل 5G» تحت")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(color)
+            }
+            Spacer()
+            if store.busy { ProgressView() }
+            Toggle("", isOn: Binding(get: { enabled }, set: { v in Task { await store.set5G(v) } }))
+                .labelsHidden()
+                .tint(.green)
+                .disabled(store.busy || mode == nil)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
 /// زر تشغيل 5G الكبير (في لوحة الإشارة وتبويب الباندات)
 struct Enable5GButton: View {
     @EnvironmentObject var store: RouterStore
@@ -115,13 +181,14 @@ struct AnchorSection: View {
         let learned = store.anchorCounts.sorted { $0.value > $1.value }.compactMap { Int($0.key) }
         let next = store.anchorCandidates.first ?? 20
         Section {
+            FiveGSwitch()
             Enable5GButton()
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                 .listRowBackground(Color.clear)
 
             // وش يسوي الزر بالضبط
             VStack(alignment: .leading, spacing: 6) {
-                Label("وش يسوي الزر؟", systemImage: "questionmark.circle.fill").font(.subheadline.bold()).foregroundStyle(.purple)
+                Label("المفتاح يفتح ويقفل الفايف جي. وزر «شغّل 5G» إذا كان مفتوح وما طلع:", systemImage: "questionmark.circle.fill").font(.subheadline.bold()).foregroundStyle(.purple)
                 step("1", "يقفل الراوتر على باند B\(next)")
                 step("2", "يطفي وضع «4G فقط» لو كان شغال")
                 step("3", "ينتظر لين يطلع 5G، وإذا ما طلع يجرب باند ثاني")

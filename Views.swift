@@ -143,7 +143,12 @@ struct DashboardView: View {
                 }
                 header(sn)
                 LiveSpeedCard(sn: sn)
-                if !sn.hasNR && store.connected { Enable5GButton() }
+                if store.connected {
+                    FiveGSwitch()
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.06)))
+                    if !sn.hasNR && sn.netMode["NetworkMode"] != "03" { Enable5GButton() }
+                }
                 KeyMetricsSection(sn: sn)
                 statusStrip(sn)
                 HistoryChart(points: store.history)
