@@ -236,6 +236,7 @@ extension MetricSpec {
 @MainActor
 final class AlertCenter: ObservableObject {
     @AppStorage("alert5G") var on5G = false
+    @AppStorage("alert5GDelay") var dropDelay: Double = 120   // ثواني
     @AppStorage("alertWeak") var onWeak = false
     @AppStorage("alertWeakLimit") var weakLimit: Double = -105
     @AppStorage("alertDisconnect") var onDisconnect = false
@@ -247,6 +248,7 @@ final class AlertCenter: ObservableObject {
 
     private var lastNR: Bool? = nil
     private var nrLostAt: Date? = nil
+    private var dropNotified = false
     private var lastFired: [String: Date] = [:]
     private var lastAutoReboot = Date.distantPast
     private var lastRestore = Date.distantPast
@@ -283,13 +285,25 @@ final class AlertCenter: ObservableObject {
         if let was = lastNR {
             if was && !nr {
                 nrLostAt = Date()
-                if on5G { fire("5g", "طاح 5G ⚠️", "الراوتر رجع على 4G بس" + (s.s("band").map { " (B\($0))" } ?? "")) }
+                dropNotified = false
             } else if !was && nr {
+                // تنبيه الرجوع بس إذا كان جاك تنبيه إنه طاح
+                if on5G && dropNotified, let lost = nrLostAt {
+                    let mins = max(1, Int(Date().timeIntervalSince(lost) / 60))
+                    fire("5gback", "رجع 5G ✅", "الفايف جي رجع بعد ما كان طايح \(mins) دقيقة", cooldown: 0)
+                }
                 nrLostAt = nil
-                if on5G { fire("5gback", "رجع 5G ✅", "الراوتر رجع على 5G", cooldown: 60) }
+                dropNotified = false
             }
         }
         lastNR = nr
+
+        // تنبيه السقوط بس إذا ضل طايح المدة اللي اخترتها (عشان السقوط اللحظي ما يزعجك)
+        if on5G, !nr, !dropNotified, let lost = nrLostAt, Date().timeIntervalSince(lost) >= dropDelay {
+            dropNotified = true
+            let mins = max(1, Int(Date().timeIntervalSince(lost) / 60))
+            fire("5g", "طاح 5G ⚠️", "الراوتر على 4G بس من \(mins) دقيقة" + (s.s("band").map { " (B\($0))" } ?? ""), cooldown: 0)
+        }
 
         // يرجّع 5G تلقائياً بالقفل على باند المرساة (مرة كل نص ساعة كحد أقصى)
         if autoRestore, !store.busy, let lost = nrLostAt, Date().timeIntervalSince(lost) > restoreMinutes * 60,
@@ -328,6 +342,12 @@ struct AlertsView: View {
         List {
             Section {
                 Toggle("لما يطيح 5G أو يرجع", isOn: $alerts.on5G)
+                if alerts.on5G {
+                    Picker("نبهني إذا طاح أكثر من", selection: $alerts.dropDelay) {
+                        Text("30 ثانية").tag(30.0); Text("دقيقة").tag(60.0); Text("دقيقتين").tag(120.0)
+                        Text("5 دقائق").tag(300.0); Text("10 دقائق").tag(600.0)
+                    }
+                }
                 Toggle("لما تضعف الإشارة", isOn: $alerts.onWeak)
                 if alerts.onWeak {
                     Stepper(value: $alerts.weakLimit, in: -125 ... -80, step: 1) {
@@ -337,7 +357,7 @@ struct AlertsView: View {
                 Toggle("لما ينقطع الاتصال بالراوتر", isOn: $alerts.onDisconnect)
                 Toggle("لما يقرب الاستهلاك من الحد", isOn: $alerts.onUsage)
             } header: { Text("التنبيهات") } footer: {
-                Text("التنبيهات تشتغل والتطبيق مفتوح أو قبل لا يوقفه iOS بالخلفية.")
+                Text("السقوط اللحظي (ثواني) ما يطلع له تنبيه. التنبيهات تشتغل والتطبيق مفتوح أو قبل لا يوقفه iOS بالخلفية.")
             }
             Section {
                 Toggle("رجّع 5G تلقائياً إذا طاح", isOn: $alerts.autoRestore)
