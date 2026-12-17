@@ -26,42 +26,12 @@ struct BandsView: View {
     }
 
     var body: some View {
-        let lb = store.snap.netMode["LTEBand"]
         List {
             AnchorSection()
-            Section {
-                HStack {
-                    Text("الباندات المقفولة")
-                    Spacer()
-                    Text(lb == nil ? "-" : Fmt.isAuto(lb) ? "تلقائي" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: "+"))
-                        .bold().foregroundStyle(.orange)
-                }
-                HStack {
-                    Text("متصل الحين على")
-                    Spacer()
-                    Text("B\(store.snap.s("band") ?? "-")" + (store.snap.hasNR ? " + N78" : "")).bold()
-                }
-            }
+            statusSection
 
             Section {
-                LazyVGrid(columns: cols, spacing: 8) {
-                    ForEach(Self.supported, id: \.self) { b in
-                        let isMain = main == b
-                        let on = selected.contains(b)
-                        Text(verbatim: "B\(b)")
-                            .font(.system(size: 15, weight: .bold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 10)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(isMain ? Color.green : on ? Color.green.opacity(0.25) : Color.white.opacity(0.06)))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.green : Color.white.opacity(0.15), lineWidth: 1.5))
-                            .foregroundStyle(isMain ? Color.black : on ? Color.green : Color.primary)
-                            .onTapGesture {
-                                if on { selected.remove(b); if main == b { main = nil } } else { selected.insert(b) }
-                            }
-                            .onLongPressGesture {
-                                selected.insert(b); main = (main == b) ? nil : b
-                            }
-                    }
-                }
+                chipsGrid
                 .padding(.vertical, 4)
                 Toggle("4G فقط (يطفي 5G)", isOn: $force4G)
             } header: {
@@ -90,30 +60,7 @@ struct BandsView: View {
                 if let m = store.message { Text(m).font(.callout) }
             }
 
-            Section("⭐ الإعدادات المحفوظة") {
-                ForEach(presets) { p in
-                    Button {
-                        selected = Set(p.bands); main = p.main
-                    } label: {
-                        HStack {
-                            Text(p.name).bold()
-                            Spacer()
-                            Text(p.bands.map { "B\($0)" }.joined(separator: "+") + (p.main.map { " (رئيسي B\($0))" } ?? ""))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .onDelete { idx in var p = presets; p.remove(atOffsets: idx); presets = p }
-                Button {
-                    guard !selected.isEmpty else { return }
-                    var p = presets
-                    p.append(BandPreset(name: selected.sorted().map { "B\($0)" }.joined(separator: "+"), bands: selected.sorted(), main: main))
-                    presets = p
-                } label: {
-                    Label("حفظ الاختيار الحالي", systemImage: "star")
-                }
-                .disabled(selected.isEmpty)
-            }
+            presetsSection
         }
         .navigationTitle("الباندات")
         .confirmationDialog("ترجّع الراوتر على AUTO؟", isPresented: $confirmAuto, titleVisibility: .visible) {
@@ -123,7 +70,73 @@ struct BandsView: View {
         }
         .onAppear { sync() }
         .onChange(of: store.snap.netMode["LTEBand"]) { _ in if !synced { sync() } }
-        .onChange(of: store.snap.netMode["NetworkMode"]) { force4G = $0 == "03" }
+        .onChange(of: store.snap.netMode["NetworkMode"]) { (v: String?) in force4G = (v == "03") }
+    }
+
+    private var chipsGrid: some View {
+        LazyVGrid(columns: cols, spacing: 8) {
+            ForEach(Self.supported, id: \.self) { b in
+                let isMain = main == b
+                let on = selected.contains(b)
+                Text(verbatim: "B\(b)")
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(isMain ? Color.green : on ? Color.green.opacity(0.25) : Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.green : Color.white.opacity(0.15), lineWidth: 1.5))
+                    .foregroundStyle(isMain ? Color.black : on ? Color.green : Color.primary)
+                    .onTapGesture {
+                        if on { selected.remove(b); if main == b { main = nil } } else { selected.insert(b) }
+                    }
+                    .onLongPressGesture {
+                        selected.insert(b); main = (main == b) ? nil : b
+                    }
+            }
+        }
+    }
+
+    private var statusSection: some View {
+        let lb = store.snap.netMode["LTEBand"]
+        let locked: String = lb == nil ? "-" : Fmt.isAuto(lb) ? "تلقائي" : Fmt.bands(lb).map { "B\($0)" }.joined(separator: "+")
+        let now: String = "B\(store.snap.s("band") ?? "-")" + (store.snap.hasNR ? " + N78" : "")
+        return Section {
+            HStack {
+                Text("الباندات المقفولة")
+                Spacer()
+                Text(verbatim: locked).bold().foregroundStyle(.orange)
+            }
+            HStack {
+                Text("متصل الحين على")
+                Spacer()
+                Text(verbatim: now).bold()
+            }
+        }
+    }
+
+    @ViewBuilder private var presetsSection: some View {
+        Section("⭐ الإعدادات المحفوظة") {
+            ForEach(presets) { p in
+                Button {
+                    selected = Set(p.bands); main = p.main
+                } label: {
+                    HStack {
+                        Text(p.name).bold()
+                        Spacer()
+                        Text(p.bands.map { "B\($0)" }.joined(separator: "+") + (p.main.map { " (رئيسي B\($0))" } ?? ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .onDelete { idx in var p = presets; p.remove(atOffsets: idx); presets = p }
+            Button {
+                guard !selected.isEmpty else { return }
+                var p = presets
+                p.append(BandPreset(name: selected.sorted().map { "B\($0)" }.joined(separator: "+"), bands: selected.sorted(), main: main))
+                presets = p
+            } label: {
+                Label("حفظ الاختيار الحالي", systemImage: "star")
+            }
+            .disabled(selected.isEmpty)
+        }
     }
 
     private func sync() {

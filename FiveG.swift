@@ -119,9 +119,7 @@ struct FiveGSwitch: View {
                 .foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
                 Text("الفايف جي").font(.system(size: 18, weight: .heavy, design: .rounded))
-                Text(!enabled ? "مقفول — الراوتر على فور جي بس"
-                     : active ? "شغال الحين على B\(store.snap.s("band") ?? "-") + n78"
-                     : store.busy ? "لحظة..." : "مفتوح بس ما طلع — اضغط «شغّل 5G» تحت")
+                Text(statusText(enabled: enabled, active: active))
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(color)
             }
             Spacer()
@@ -132,6 +130,13 @@ struct FiveGSwitch: View {
                 .disabled(store.busy || mode == nil)
         }
         .padding(.vertical, 6)
+    }
+
+    private func statusText(enabled: Bool, active: Bool) -> String {
+        if !enabled { return "مقفول — الراوتر على فور جي بس" }
+        if active { return "شغال الحين على B" + (store.snap.s("band") ?? "-") + " + n78" }
+        if store.busy { return "لحظة..." }
+        return "مفتوح بس ما طلع — اضغط «شغّل 5G» تحت"
     }
 }
 
