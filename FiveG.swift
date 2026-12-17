@@ -105,6 +105,25 @@ extension RouterStore {
     }
 }
 
+extension RouterStore {
+    /// فايف جي + أقصى تجميع: باند التشغيل رئيسي، ومعه كل الباندات اللي تستخدمها الشركات عندنا
+    func maxCA() async {
+        let anchor = anchorCandidates.first ?? 20
+        let extras = [1, 3, 7, 8, 28, 38, 40, 41].filter { $0 != anchor }
+        await applyBands([anchor] + extras, main: anchor, force4G: false)
+        guard message?.hasPrefix("✅") == true else { return }
+        for _ in 0..<8 {
+            if snap.hasNR { break }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await refresh()
+        }
+        let ca = snap.status["CurrentNetworkTypeEx"] == "1011" || snap.s("scc_pci") != nil
+        message = "✅ تم: B\(anchor) رئيسي ومعه باقي الباندات. "
+            + (snap.hasNR ? "الفايف جي شغال" : "الفايف جي ما طلع الحين")
+            + (ca ? "، والتجميع شغال 👌" : "، والبرج ما يعطيك تجميع حالياً")
+    }
+}
+
 /// مفتاح الفايف جي المستقل (تشغيل / إيقاف)
 struct FiveGSwitch: View {
     @EnvironmentObject var store: RouterStore
@@ -188,6 +207,18 @@ struct AnchorSection: View {
         Section {
             FiveGSwitch()
             Enable5GButton()
+            Button {
+                Task { await store.maxCA() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.stack.3d.up.fill").font(.title3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("فايف جي + أقصى تجميع").font(.headline)
+                        Text("B\(store.anchorCandidates.first ?? 20) رئيسي ومعه باقي الباندات").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(store.busy)
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                 .listRowBackground(Color.clear)
 

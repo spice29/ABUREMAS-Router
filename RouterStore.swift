@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Security
 import Network
+import WidgetKit
 
 /// تخزين كلمة المرور في Keychain (مو في UserDefaults)
 enum Keychain {
@@ -62,6 +63,9 @@ struct RouterBackup: Codable, Identifiable, Hashable {
 
 @MainActor
 final class RouterStore: ObservableObject {
+    /// نسخة وحدة يستخدمها التطبيق وأوامر سيري
+    static let shared = RouterStore()
+
     @AppStorage("host") var host: String = "192.168.8.1"
     @AppStorage("username") var username: String = "admin"
     @AppStorage("interval") var interval: Double = 2
@@ -227,6 +231,7 @@ final class RouterStore: ObservableObject {
             if tick % 60 == 30, alerts.onUsage, let m = try? await client.get("/api/monitoring/month_statistics") { alerts.checkUsage(m) }
             n.updated = Date()
             snap = n
+            WidgetBridge.update(n, connected: true)
             logger.record(n)
             learnAnchor(n)
             alerts.check(n, store: self)
@@ -275,5 +280,32 @@ final class RouterStore: ObservableObject {
     func reboot() async -> String {
         do { try await withSession { try await client.reboot() }; return "🔄 الراوتر يعيد التشغيل... انتظر دقيقتين" }
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
+    }
+}
+
+
+/// يحدّث بيانات الويدجت (كل 30 ثانية)، ويطلب من iOS يعيد رسم الويدجت كل 5 دقائق أو لما تتغير حالة 5G
+@MainActor
+enum WidgetBridge {
+    private static var lastSave = Date.distantPast
+    private static var lastReload = Date.distantPast
+    private static var lastNR: Bool? = nil
+
+    static func update(_ s: Snapshot, connected: Bool) {
+        let now = Date()
+        let nrChanged = lastNR != nil && lastNR != s.hasNR
+        guard nrChanged || now.timeIntervalSince(lastSave) > 30 else { return }
+        lastSave = now
+        lastNR = s.hasNR
+        func mbps(_ k: String) -> Double? { Fmt.num(s.traffic[k]).map { $0 * 8 / 1_000_000 } }
+        let pn = s.plmn["Numeric"] ?? s.s("plmn") ?? ""
+        WidgetData(date: now, rsrp: Fmt.num(s.s("rsrp")), sinr: Fmt.num(s.s("sinr")),
+                   nrrsrp: Fmt.num(s.s("nrrsrp")), nrsinr: Fmt.num(s.s("nrsinr")),
+                   band: s.s("band"), nr: s.hasNR, down: mbps("CurrentDownloadRate"), up: mbps("CurrentUploadRate"),
+                   connected: connected, op: Fmt.operatorsAr[pn] ?? s.plmn["ShortName"]).save()
+        if nrChanged || now.timeIntervalSince(lastReload) > 300 {
+            lastReload = now
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 }

@@ -3,7 +3,7 @@ import Charts
 
 @main
 struct ABUREMASRouterApp: App {
-    @StateObject private var store = RouterStore()
+    @StateObject private var store = RouterStore.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
