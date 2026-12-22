@@ -52,6 +52,7 @@ struct ChangelogEntry: Identifiable {
     let items: [String]
 
     static let all: [ChangelogEntry] = [
+        ChangelogEntry(version: "2.7.3", items: ["اختيار الباقة صار بلمسة مباشرة على البطاقة مع منطقة لمس محصورة", "سطر تشخيص في نسخة المطوّر يسجل كل اختيار"]),
         ChangelogEntry(version: "2.7.2", items: ["إصلاح رجوع اختيار الباقة لحاله في شاشة الاشتراك", "شاشة الاشتراك صارت تنفتح من أعلى التطبيق"]),
         ChangelogEntry(version: "2.7.1", items: ["إصلاح خروج التطبيق لما تختار باقة في شاشة الاشتراك من الإعدادات"]),
         ChangelogEntry(version: "2.7", items: ["اشتراك Cellix Pro: شهري وسنوي ومدى الحياة", "شاشة اشتراك مع استرجاع المشتريات وإدارة الاشتراك", "المزايا وسيري والويدجت ما تتفعل إلا بعد الاشتراك"]),

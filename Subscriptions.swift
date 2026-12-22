@@ -33,9 +33,19 @@ final class Subscriptions: ObservableObject {
     @Published private(set) var loadError: String? = nil
     @Published var busy = false
     /// الباقة المختارة (محفوظة هنا عشان ما تضيع لو انعادت رسمة الشاشة)
-    @Published var selectedPlan = Subscriptions.yearlyID
+    @Published var selectedPlan = Subscriptions.yearlyID {
+        didSet {
+            guard oldValue != selectedPlan else { return }
+            let name = [Self.monthlyID: "شهري", Self.yearlyID: "سنوي", Self.lifetimeID: "مدى الحياة"]
+            pickLog.append((name[oldValue] ?? "?") + " ← " + (name[selectedPlan] ?? "?") + " · " + Date().formatted(date: .omitted, time: .standard))
+            if pickLog.count > 6 { pickLog.removeFirst() }
+        }
+    }
     /// فتح شاشة الاشتراك من أي مكان (تنعرض من أعلى التطبيق)
     @Published var presentPaywall = false
+    /// تشخيص (نسخة المطوّر بس): آخر باقة انضغطت، وأي تغيير في الاختيار
+    @Published var lastPick = ""
+    @Published var pickLog: [String] = []
 
     /// للمطوّر: يجرّب التطبيق وكأنه غير مشترك
     @AppStorage("simulateLocked") var simulateLocked = false
@@ -233,6 +243,17 @@ struct PaywallView: View {
             if let e = subs.loadError {
                 Text(e).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
             }
+            if Subscriptions.ownerBuild {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("تشخيص (يظهر لك بس)").font(.caption2.bold())
+                    Text(subs.lastPick.isEmpty ? "ما ضغطت شي للحين" : subs.lastPick).font(.caption2)
+                    ForEach(Array(subs.pickLog.enumerated()), id: \.offset) { Text($0.element).font(.caption2) }
+                }
+                .foregroundStyle(.cyan)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.cyan.opacity(0.08)))
+            }
         }
     }
 
@@ -247,11 +268,7 @@ struct PaywallView: View {
         let p = product(id)
         let on = subs.selectedPlan == id
         let trial = p?.subscription?.introductoryOffer.flatMap { $0.paymentMode == .freeTrial ? $0 : nil }
-        return Button {
-            guard !subs.busy, subs.selectedPlan != id else { return }
-            subs.selectedPlan = id
-        } label: {
-            HStack(spacing: 12) {
+        return HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24)).foregroundStyle(on ? accent : .white.opacity(0.4))
                 VStack(alignment: .leading, spacing: 3) {
@@ -271,12 +288,21 @@ struct PaywallView: View {
                 Text(verbatim: p?.displayPrice ?? fallback).font(.system(size: 20, weight: .heavy, design: .rounded))
             }
             .padding(14)
-            .frame(minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: 64)
             .background(RoundedRectangle(cornerRadius: 16).fill(on ? accent.opacity(0.16) : Color.white.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? accent : Color.white.opacity(0.12), lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+            // منطقة اللمس محصورة في البطاقة نفسها
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .onTapGesture { pick(id, from: title) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { pick(id, from: title) }
+    }
+
+    private func pick(_ id: String, from title: String) {
+        guard !subs.busy else { return }
+        subs.selectedPlan = id
+        subs.lastPick = "ضغطت: \(title) · " + Date().formatted(date: .omitted, time: .standard)
     }
 
     private func trialText(_ o: Product.SubscriptionOffer) -> String {
