@@ -244,7 +244,10 @@ struct PaywallView: View {
         let p = product(id)
         let on = selected == id
         let trial = p?.subscription?.introductoryOffer.flatMap { $0.paymentMode == .freeTrial ? $0 : nil }
-        return Button { selected = id } label: {
+        return Button {
+            guard !subs.busy, selected != id else { return }
+            selected = id
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24)).foregroundStyle(on ? accent : .white.opacity(0.4))
@@ -343,6 +346,8 @@ struct SubscriptionSection: View {
                 Spacer()
                 Text(subs.planName).foregroundStyle(.secondary)
             }
+            // النافذة مربوطة بسطر واحد بس (لو انربطت بالقسم كله iOS يكررها على كل سطر ويطيح التطبيق)
+            .fullScreenCover(isPresented: $showPaywall) { PaywallView(canClose: true) }
             if let e = subs.expiration {
                 LabeledContent("يتجدد في", value: e.formatted(date: .abbreviated, time: .omitted))
             }
@@ -355,7 +360,6 @@ struct SubscriptionSection: View {
             Button { Task { msg = await subs.restore() } } label: { Label("استرجاع المشتريات", systemImage: "arrow.clockwise") }
             if let msg { Text(msg).font(.footnote).foregroundStyle(.secondary) }
         } header: { Text("الاشتراك") }
-        .fullScreenCover(isPresented: $showPaywall) { PaywallView(canClose: true) }
     }
 
     private func manage() async {
