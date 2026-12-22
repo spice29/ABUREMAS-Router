@@ -7,7 +7,6 @@ struct DeveloperToolsView: View {
     @AppStorage("loginMethod") private var loginMethod = "scram"
     @State private var confirmReset = false
     @ObservedObject private var subs = Subscriptions.shared
-    @State private var showPaywall = false
 
     var body: some View {
         List {
@@ -20,7 +19,7 @@ struct DeveloperToolsView: View {
 
             Section {
                 Toggle("جرّب التطبيق كأنك غير مشترك", isOn: $subs.simulateLocked)
-                Button { showPaywall = true } label: { Label("معاينة شاشة الاشتراك", systemImage: "crown") }
+                Button { subs.presentPaywall = true } label: { Label("معاينة شاشة الاشتراك", systemImage: "crown") }
                 LabeledContent("نوع النسخة", value: Subscriptions.ownerBuild ? "نسخة المطوّر" : "نسخة المتجر")
             } header: { Text("💳 الاشتراك") } footer: {
                 Text("نسخة المطوّر مفتوحة دائماً. خيار «كأنك غير مشترك» يقفل التطبيق ويطلع لك شاشة الاشتراك عشان تجربها.")
@@ -54,7 +53,6 @@ struct DeveloperToolsView: View {
             }
         }
         .navigationTitle("أدوات المطوّرين")
-        .fullScreenCover(isPresented: $showPaywall) { PaywallView(canClose: true) }
         .confirmationDialog("متأكد تبي تمسح كل بيانات التطبيق؟", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("مسح كل شي", role: .destructive) { store.resetAll() }
         }

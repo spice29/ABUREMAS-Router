@@ -49,6 +49,13 @@ struct RootView: View {
         }
         .tint(Color(red: 0.36, green: 0.75, blue: 0.27))
         .onAppear { store.start() }
+        // شاشة الاشتراك تنعرض من أعلى التطبيق، بعيد عن الصفحات اللي تتحدث كل ثانيتين
+        .background(
+            Color.clear.fullScreenCover(isPresented: $subs.presentPaywall) {
+                PaywallView(canClose: true)
+                    .environment(\.locale, Locale(identifier: "ar@numbers=latn"))
+            }
+        )
         .fullScreenCover(isPresented: Binding(get: { !onboarded || !termsAccepted }, set: { _ in })) {
             Group {
                 if !onboarded { OnboardingView() } else { TermsAcceptView() }

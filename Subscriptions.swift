@@ -32,6 +32,10 @@ final class Subscriptions: ObservableObject {
     @Published private(set) var expiration: Date? = nil
     @Published private(set) var loadError: String? = nil
     @Published var busy = false
+    /// الباقة المختارة (محفوظة هنا عشان ما تضيع لو انعادت رسمة الشاشة)
+    @Published var selectedPlan = Subscriptions.yearlyID
+    /// فتح شاشة الاشتراك من أي مكان (تنعرض من أعلى التطبيق)
+    @Published var presentPaywall = false
 
     /// للمطوّر: يجرّب التطبيق وكأنه غير مشترك
     @AppStorage("simulateLocked") var simulateLocked = false
@@ -126,7 +130,6 @@ struct PaywallView: View {
     @ObservedObject var subs = Subscriptions.shared
     var canClose = false
     @Environment(\.dismiss) private var dismiss
-    @State private var selected = Subscriptions.yearlyID
     @State private var message: String? = nil
     @State private var legal: LegalSheet? = nil
 
@@ -163,7 +166,7 @@ struct PaywallView: View {
                 .frame(maxWidth: .infinity)
             }
             if canClose {
-                Button { dismiss() } label: {
+                Button { subs.presentPaywall = false; dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Color.white.opacity(0.12)))
@@ -174,7 +177,7 @@ struct PaywallView: View {
         }
         .foregroundStyle(.white)
         .task { if subs.products.isEmpty { await subs.load() } }
-        .onChange(of: subs.purchasedPro) { if $0 && canClose { dismiss() } }
+        .onChange(of: subs.purchasedPro) { if $0 && canClose { subs.presentPaywall = false; dismiss() } }
         .sheet(item: $legal) { doc in
             NavigationStack {
                 LegalDocView(title: doc == .terms ? "شروط الاستخدام" : "سياسة الخصوصية", text: doc == .terms ? Legal.terms : Legal.privacy)
@@ -242,11 +245,11 @@ struct PaywallView: View {
 
     private func planCard(id: String, title: String, fallback: String, period: String, badge: String?) -> some View {
         let p = product(id)
-        let on = selected == id
+        let on = subs.selectedPlan == id
         let trial = p?.subscription?.introductoryOffer.flatMap { $0.paymentMode == .freeTrial ? $0 : nil }
         return Button {
-            guard !subs.busy, selected != id else { return }
-            selected = id
+            guard !subs.busy, subs.selectedPlan != id else { return }
+            subs.selectedPlan = id
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
@@ -287,7 +290,7 @@ struct PaywallView: View {
     }
 
     private var buyButton: some View {
-        let p = product(selected)
+        let p = product(subs.selectedPlan)
         return VStack(spacing: 10) {
             Button {
                 guard let p else { return }
@@ -295,7 +298,7 @@ struct PaywallView: View {
             } label: {
                 HStack {
                     if subs.busy { ProgressView().tint(.black) }
-                    Text(selected == Subscriptions.lifetimeID ? "اشترِ مدى الحياة" : "اشترك الحين")
+                    Text(subs.selectedPlan == Subscriptions.lifetimeID ? "اشترِ مدى الحياة" : "اشترك الحين")
                         .font(.system(size: 19, weight: .heavy, design: .rounded))
                 }
                 .frame(maxWidth: .infinity).frame(height: 56)
@@ -336,7 +339,6 @@ struct PaywallView: View {
 
 struct SubscriptionSection: View {
     @ObservedObject var subs = Subscriptions.shared
-    @State private var showPaywall = false
     @State private var msg: String? = nil
 
     var body: some View {
@@ -346,8 +348,6 @@ struct SubscriptionSection: View {
                 Spacer()
                 Text(subs.planName).foregroundStyle(.secondary)
             }
-            // النافذة مربوطة بسطر واحد بس (لو انربطت بالقسم كله iOS يكررها على كل سطر ويطيح التطبيق)
-            .fullScreenCover(isPresented: $showPaywall) { PaywallView(canClose: true) }
             if let e = subs.expiration {
                 LabeledContent("يتجدد في", value: e.formatted(date: .abbreviated, time: .omitted))
             }
@@ -355,7 +355,7 @@ struct SubscriptionSection: View {
                 Button { Task { await manage() } } label: { Label("إدارة الاشتراك أو إلغاؤه", systemImage: "creditcard") }
             }
             if subs.activeProductID == nil {
-                Button { showPaywall = true } label: { Label("الباقات والأسعار", systemImage: "sparkles") }
+                Button { subs.presentPaywall = true } label: { Label("الباقات والأسعار", systemImage: "sparkles") }
             }
             Button { Task { msg = await subs.restore() } } label: { Label("استرجاع المشتريات", systemImage: "arrow.clockwise") }
             if let msg { Text(msg).font(.footnote).foregroundStyle(.secondary) }
