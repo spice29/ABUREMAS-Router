@@ -4,6 +4,11 @@ import SwiftUI
 // MARK: - سيري والاختصارات
 // كل أمر يستخدم نفس محرك التطبيق (RouterStore.shared) ويرجع جملة يقولها سيري.
 
+/// الأوامر تحتاج اشتراك
+@MainActor
+private var locked: Bool { !Subscriptions.shared.isPro }
+private let lockedText = "مزايا Cellix تحتاج اشتراك. افتح التطبيق واختر باقتك."
+
 @MainActor
 private func resultText(_ store: RouterStore) -> String {
     let m = store.message ?? "تم"
@@ -15,6 +20,7 @@ struct Enable5GIntent: AppIntent {
     static var description = IntentDescription("يفتح الفايف جي في الراوتر، ولو ما طلع يقفل على باند التشغيل.")
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if locked { return .result(dialog: "\(lockedText)") }
         let s = RouterStore.shared
         await s.refresh()
         await s.set5G(true)
@@ -27,6 +33,7 @@ struct Disable5GIntent: AppIntent {
     static var description = IntentDescription("يخلي الراوتر على فور جي بس.")
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if locked { return .result(dialog: "\(lockedText)") }
         let s = RouterStore.shared
         await s.set5G(false)
         return .result(dialog: "\(resultText(s))")
@@ -38,6 +45,7 @@ struct SignalIntent: AppIntent {
     static var description = IntentDescription("يقرا إشارة الراوتر وحالة الفايف جي.")
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        if locked { return .result(value: lockedText, dialog: "\(lockedText)") }
         let s = RouterStore.shared
         await s.refresh()
         guard s.connected else {
@@ -60,6 +68,7 @@ struct MaxCAIntent: AppIntent {
     static var description = IntentDescription("يقفل على باند تشغيل الفايف جي كرئيسي ويضيف معه باقي الباندات.")
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if locked { return .result(dialog: "\(lockedText)") }
         let s = RouterStore.shared
         await s.maxCA()
         return .result(dialog: "\(resultText(s))")

@@ -13,6 +13,7 @@ struct WidgetData: Codable {
     var up: Double?      // Mbps
     var connected: Bool
     var op: String?
+    var pro: Bool? = true
 
     static let group = "group.com.spice29.aburemasrouter"
     static let key = "widgetData"

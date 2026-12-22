@@ -302,7 +302,7 @@ enum WidgetBridge {
         WidgetData(date: now, rsrp: Fmt.num(s.s("rsrp")), sinr: Fmt.num(s.s("sinr")),
                    nrrsrp: Fmt.num(s.s("nrrsrp")), nrsinr: Fmt.num(s.s("nrsinr")),
                    band: s.s("band"), nr: s.hasNR, down: mbps("CurrentDownloadRate"), up: mbps("CurrentUploadRate"),
-                   connected: connected, op: Fmt.operatorsAr[pn] ?? s.plmn["ShortName"]).save()
+                   connected: connected, op: Fmt.operatorsAr[pn] ?? s.plmn["ShortName"], pro: Subscriptions.shared.isPro).save()
         if nrChanged || now.timeIntervalSince(lastReload) > 300 {
             lastReload = now
             WidgetCenter.shared.reloadAllTimelines()

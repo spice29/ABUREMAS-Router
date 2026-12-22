@@ -21,9 +21,20 @@ struct ABUREMASRouterApp: App {
 
 struct RootView: View {
     @EnvironmentObject var store: RouterStore
+    @ObservedObject private var subs = Subscriptions.shared
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage("termsAccepted") private var termsAccepted = false
     var body: some View {
+        if subs.isPro || !onboarded || !termsAccepted {
+            mainTabs
+        } else {
+            // بدون اشتراك: ما تتفعل أي ميزة لين يشترك
+            PaywallView(canClose: false)
+                .onAppear { store.stop() }
+        }
+    }
+
+    private var mainTabs: some View {
         TabView(selection: $store.tab) {
             NavigationStack { DashboardView() }
                 .tabItem { Label("الإشارة", systemImage: "antenna.radiowaves.left.and.right") }.tag(0)
@@ -391,6 +402,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            SubscriptionSection()
             Section("الراوتر") {
                 TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()

@@ -11,7 +11,7 @@ struct CellixEntry: TimelineEntry {
 struct CellixProvider: TimelineProvider {
     func placeholder(in context: Context) -> CellixEntry {
         CellixEntry(date: Date(), data: WidgetData(date: Date(), rsrp: -89, sinr: 12, nrrsrp: -93, nrsinr: 17, band: "20", nr: true,
-                                                   down: 120, up: 25, connected: true, op: "موبايلي"))
+                                                   down: 120, up: 25, connected: true, op: "موبايلي", pro: true))
     }
     func getSnapshot(in context: Context, completion: @escaping (CellixEntry) -> Void) {
         completion(WidgetData.load().map { CellixEntry(date: Date(), data: $0) } ?? placeholder(in: context))
@@ -55,7 +55,12 @@ struct CellixWidgetView: View {
 
     var body: some View {
         Group {
-            if let d = entry.data {
+            if let d = entry.data, d.pro == false {
+                VStack(spacing: 6) {
+                    Image(systemName: "crown.fill").font(.title2).foregroundStyle(.orange)
+                    Text("اشترك في Cellix Pro عشان تشوف الإشارة هنا").font(.caption).multilineTextAlignment(.center)
+                }
+            } else if let d = entry.data {
                 switch family {
                 case .systemMedium: medium(d)
                 case .accessoryCircular: circular(d)
