@@ -1,4 +1,6 @@
 import SwiftUI
+import Charts
+import CoreImage.CIFilterBuiltins
 import AudioToolbox
 import UIKit
 
@@ -49,6 +51,12 @@ struct ToolsView: View {
                 }
                 NavigationLink { TowerView() } label: {
                     ToolCard(icon: "antenna.radiowaves.left.and.right.circle.fill", title: "معلومات البرج", sub: "eNB · Cell · الأبراج", color: .purple)
+                }
+                NavigationLink { WiFiView() } label: {
+                    ToolCard(icon: "wifi", title: "الواي فاي", sub: "الرقم السري وباركود للضيوف", color: .teal)
+                }
+                NavigationLink { WeeklyReportView() } label: {
+                    ToolCard(icon: "calendar.badge.clock", title: "التقرير الأسبوعي", sub: "الفايف جي خلال الأسبوع", color: .indigo)
                 }
                 NavigationLink { AlertsView(alerts: store.alerts) } label: {
                     ToolCard(icon: "bell.badge.fill", title: "التنبيهات", sub: "5G · ضعف · انقطاع", color: .red)
@@ -526,5 +534,226 @@ struct TowerView: View {
                              share: Double(xs.count) / Double(e.count), rsrp: avg(xs.compactMap(\.rsrp)), sinr: avg(xs.compactMap(\.sinr)), bands: bands)
         }
         .sorted { $0.share > $1.share }
+    }
+}
+
+// MARK: - الواي فاي + باركود QR (قراءة فقط)
+
+
+struct WiFiNetwork: Identifiable {
+    var id: String { index + ssid }
+    let index: String, ssid: String, password: String, auth: String
+    let enabled: Bool, hidden: Bool
+}
+
+struct WiFiView: View {
+    @EnvironmentObject var store: RouterStore
+    @State private var nets: [WiFiNetwork] = []
+    @State private var loading = false
+    @State private var error: String? = nil
+    @State private var reveal: Set<String> = []
+
+    var body: some View {
+        List {
+            if let error { Section { Text(error).foregroundStyle(.orange) } }
+            ForEach(nets) { n in
+                Section {
+                    HStack {
+                        Image(systemName: "wifi").foregroundStyle(n.enabled ? .green : .gray)
+                        Text(verbatim: n.ssid).font(.headline)
+                        Spacer()
+                        Text(n.enabled ? "شغالة" : "مطفية").font(.caption.bold()).foregroundStyle(n.enabled ? .green : .secondary)
+                    }
+                    HStack {
+                        Text("الرقم السري")
+                        Spacer()
+                        Text(verbatim: reveal.contains(n.id) ? n.password : String(repeating: "•", count: min(12, max(8, n.password.count))))
+                            .font(.body.monospaced()).textSelection(.enabled)
+                        Button { if reveal.contains(n.id) { reveal.remove(n.id) } else { reveal.insert(n.id) } } label: {
+                            Image(systemName: reveal.contains(n.id) ? "eye.slash" : "eye").frame(width: 44, height: 32)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(reveal.contains(n.id) ? "إخفاء الرقم السري" : "إظهار الرقم السري")
+                    }
+                    if !n.password.isEmpty {
+                        VStack(spacing: 10) {
+                            if let img = qr(for: n) {
+                                Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
+                                    .frame(maxWidth: 220).padding(12)
+                                    .background(RoundedRectangle(cornerRadius: 16).fill(.white))
+                                    .accessibilityLabel("باركود الاتصال بشبكة \(n.ssid)")
+                            }
+                            Text("خل الضيف يفتح الكاميرا ويوجهها على الباركود، ويتصل على طول بدون ما يكتب شي.")
+                                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            HStack {
+                                Button { UIPasteboard.general.string = n.password } label: { Label("انسخ الرقم السري", systemImage: "doc.on.doc") }
+                                if let img = qr(for: n) {
+                                    ShareLink(item: Image(uiImage: img), preview: SharePreview(n.ssid, image: Image(uiImage: img))) {
+                                        Label("شارك الباركود", systemImage: "square.and.arrow.up")
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                } header: {
+                    Text(n.index == "0" ? "الشبكة الرئيسية" : "شبكة \(Int(n.index).map { $0 + 1 } ?? 2)")
+                }
+            }
+        }
+        .overlay { if loading && nets.isEmpty { ProgressView() } }
+        .navigationTitle("الواي فاي")
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private func qr(for n: WiFiNetwork) -> UIImage? {
+        func esc(_ s: String) -> String {
+            var o = s
+            for c in ["\\", ";", ",", ":", "\""] { o = o.replacingOccurrences(of: c, with: "\\" + c) }
+            return o
+        }
+        let type = n.auth.uppercased().contains("WPA") || n.auth.uppercased().contains("PSK") ? "WPA" : (n.password.isEmpty ? "nopass" : "WPA")
+        let payload = "WIFI:T:\(type);S:\(esc(n.ssid));P:\(esc(n.password));H:\(n.hidden ? "true" : "false");;"
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(payload.utf8)
+        f.correctionLevel = "M"
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    private func load() async {
+        loading = true; defer { loading = false }
+        do {
+            let t = try await store.fetch("/api/wlan/multi-basic-settings")
+            var list = MiniXML.blocks(t, tag: "Ssid").map {
+                WiFiNetwork(index: $0["Index"] ?? "0", ssid: $0["WifiSsid"] ?? "-", password: $0["WifiWpapsk"] ?? "",
+                            auth: $0["WifiAuthmode"] ?? "", enabled: $0["WifiEnable"] != "0", hidden: $0["WifiHide"] == "1")
+            }
+            if list.isEmpty {
+                // راوترات تستخدم طريقة ثانية
+                let b = MiniXML.tags(try await store.fetch("/api/wlan/basic-settings"))
+                let sec = (try? await store.fetch("/api/wlan/security-settings")).map(MiniXML.tags) ?? [:]
+                list = [WiFiNetwork(index: "0", ssid: b["WifiSsid"] ?? "-", password: sec["WifiWpapsk"] ?? "",
+                                    auth: sec["WifiAuthmode"] ?? "WPA2-PSK", enabled: b["WifiEnable"] != "0", hidden: b["WifiHide"] == "1")]
+            }
+            nets = list
+            error = nil
+        } catch {
+            self.error = errText(error) + "\nلو تكرر، أرسل للمطوّر ناتج /api/wlan/multi-basic-settings من أدوات المطوّر."
+        }
+    }
+}
+
+// MARK: - التقرير الأسبوعي
+
+struct WeeklyReportView: View {
+    @EnvironmentObject var store: RouterStore
+
+    struct Day: Identifiable {
+        var id: Date { date }
+        let date: Date, nrShare: Double, drops: Int, rsrp: Double?, sinr: Double?, count: Int
+    }
+
+    struct Report {
+        var entries: [LogEntry] = []
+        var days: [Day] = []
+        var all = LogSummary([])
+        var worstHour: (hour: Int, count: Int)? = nil
+        var topTest: SpeedResult? = nil
+    }
+
+    private func makeReport() -> Report {
+        var r = Report()
+        let entries = store.logger.range(24 * 7)
+        let cal = Calendar.current
+        r.entries = entries
+        r.all = LogSummary(entries)
+        let grouped: [Date: [LogEntry]] = Dictionary(grouping: entries) { cal.startOfDay(for: $0.date) }
+        var days: [Day] = []
+        for (d, xs) in grouped {
+            let s = LogSummary(xs)
+            days.append(Day(date: d, nrShare: s.nrShare, drops: s.nrDrops, rsrp: s.avgRSRP, sinr: s.avgSINR, count: xs.count))
+        }
+        r.days = days.sorted { $0.date < $1.date }
+        var hourCounts: [Int: Int] = [:]
+        if entries.count > 1 {
+            for i in 1..<entries.count where entries[i - 1].nr && !entries[i].nr {
+                hourCounts[cal.component(.hour, from: entries[i].date), default: 0] += 1
+            }
+        }
+        if let w = hourCounts.max(by: { $0.value < $1.value }) { r.worstHour = (w.key, w.value) }
+        let raw = UserDefaults.standard.string(forKey: "speedResults") ?? "[]"
+        let tests = (try? JSONDecoder().decode([SpeedResult].self, from: Data(raw.utf8))) ?? []
+        let weekAgo = Date().addingTimeInterval(-7 * 86400)
+        r.topTest = tests.filter { $0.date > weekAgo }.max { $0.down < $1.down }
+        return r
+    }
+
+    private func shareColor(_ v: Double) -> Color {
+        v > 0.8 ? MetricSpec.colors[0] : v > 0.4 ? MetricSpec.colors[2] : MetricSpec.colors[4]
+    }
+
+    var body: some View {
+        let r = makeReport()
+        let entries = r.entries, days = r.days, all = r.all
+        List {
+            if entries.count < 20 {
+                Section {
+                    Label("السجل قليل هالأسبوع. خل «سجل الإشارة» شغال فترات أطول عشان يطلع التقرير أدق.", systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Section("ملخص الأسبوع") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                    SummaryBox(title: "وقت الفايف جي", value: "\(Int(all.nrShare * 100))%", color: shareColor(all.nrShare))
+                    SummaryBox(title: "مرات السقوط", value: "\(all.nrDrops)", color: all.nrDrops < 5 ? MetricSpec.colors[0] : all.nrDrops < 20 ? MetricSpec.colors[2] : MetricSpec.colors[4])
+                    SummaryBox(title: "متوسط القوة", value: all.avgRSRP.map { String(format: "%.0f", $0) } ?? "-", color: MetricSpec.color(.rsrp, all.avgRSRP))
+                    SummaryBox(title: "متوسط النقاء", value: all.avgSINR.map { String(format: "%.1f", $0) } ?? "-", color: MetricSpec.color(.sinr, all.avgSINR))
+                }
+                .padding(.vertical, 4)
+            }
+            if !days.isEmpty {
+                Section("الفايف جي يوم بيوم") {
+                    Chart(days) { d in
+                        BarMark(x: .value("اليوم", d.date, unit: .day), y: .value("%", d.nrShare * 100))
+                            .foregroundStyle(shareColor(d.nrShare))
+                    }
+                    .chartYScale(domain: 0...100)
+                    .frame(height: 180)
+                    .environment(\.layoutDirection, .leftToRight)
+                    ForEach(days.reversed()) { d in
+                        HStack {
+                            Text(d.date.formatted(.dateTime.weekday(.wide).day().month()))
+                            Spacer()
+                            Text(verbatim: "5G \(Int(d.nrShare * 100))%").foregroundStyle(.purple)
+                            Text("· سقوط \(d.drops)").foregroundStyle(.secondary)
+                        }
+                        .font(.subheadline)
+                    }
+                }
+            }
+            Section("وش لاحظت") {
+                if let w = r.worstHour, w.count >= 2 {
+                    Label("أكثر وقت يطيح فيه الفايف جي: الساعة \(w.hour):00 (\(w.count) مرات)", systemImage: "clock.badge.exclamationmark")
+                }
+                if let best = days.max(by: { $0.nrShare < $1.nrShare }), days.count > 1 {
+                    Label("أحسن يوم للفايف جي: " + best.date.formatted(.dateTime.weekday(.wide)), systemImage: "star.fill")
+                }
+                if let top = r.topTest {
+                    Label("أعلى سرعة قستها: " + String(format: "%.0f Mbps", top.down) + " الساعة " + top.date.formatted(date: .omitted, time: .shortened), systemImage: "bolt.fill")
+                }
+                if all.nrDrops >= 20 {
+                    Label("الفايف جي يطيح كثير. جرّب «توجيه الراوتر» وحرّكه شوي ناحية الشباك.", systemImage: "lightbulb.fill").foregroundStyle(.yellow)
+                }
+                if entries.isEmpty {
+                    Text("ما فيه بيانات للحين.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("التقرير الأسبوعي")
     }
 }

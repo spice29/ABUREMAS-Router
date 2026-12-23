@@ -132,6 +132,54 @@ final class Subscriptions: ObservableObject {
     }
 }
 
+// MARK: - فحص توافق الراوتر (مجاني، قبل الدفع)
+
+enum CompatState: Equatable {
+    case checking, supported(String), likely(String), unsupported(String), unreachable(String)
+}
+
+extension RouterStore {
+    /// الموديلات اللي انجرّب عليها التطبيق فعلياً
+    static let testedModels = ["H112-370"]
+
+    func checkCompatibility() async -> CompatState {
+        client.host = host
+        do {
+            let info = try await withSession { try await client.get("/api/device/information") }
+            let model = info["DeviceName"] ?? "غير معروف"
+            if Self.testedModels.contains(model) { return .supported(model) }
+            if let sig = try? await client.get("/api/device/signal"), sig["rsrp"] != nil || sig["band"] != nil { return .likely(model) }
+            return .unsupported(model)
+        } catch {
+            return .unreachable(errText(error))
+        }
+    }
+}
+
+/// تعديل بيانات دخول الراوتر من شاشة الاشتراك (لأن الإعدادات مقفولة قبل الاشتراك)
+struct RouterLoginSheet: View {
+    @ObservedObject var store = RouterStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var pass = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("عنوان الراوتر", text: $store.host).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("اسم المستخدم", text: $store.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                PasswordField(title: "كلمة المرور", text: $pass)
+            }
+            .navigationTitle("بيانات الراوتر")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("حفظ") { if !pass.isEmpty { store.password = pass }; dismiss() }
+                }
+                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+            }
+        }
+        .onAppear { pass = store.password }
+    }
+}
+
 // MARK: - شاشة الاشتراك
 
 enum LegalSheet: String, Identifiable { case terms, privacy; var id: String { rawValue } }
@@ -142,6 +190,8 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var message: String? = nil
     @State private var legal: LegalSheet? = nil
+    @State private var compat: CompatState = .checking
+    @State private var editLogin = false
 
     private let accent = Color(red: 0.36, green: 0.75, blue: 0.27)
 
@@ -161,6 +211,7 @@ struct PaywallView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     header
+                    if !subs.isPro { compatCard }
                     featureList
                     plans
                     if let message {
@@ -187,6 +238,10 @@ struct PaywallView: View {
         }
         .foregroundStyle(.white)
         .task { if subs.products.isEmpty { await subs.load() } }
+        .task { if !subs.isPro { compat = await RouterStore.shared.checkCompatibility() } }
+        .sheet(isPresented: $editLogin, onDismiss: { Task { compat = .checking; compat = await RouterStore.shared.checkCompatibility() } }) {
+            RouterLoginSheet()
+        }
         .onChange(of: subs.purchasedPro) { if $0 && canClose { subs.presentPaywall = false; dismiss() } }
         .sheet(item: $legal) { doc in
             NavigationStack {
@@ -211,6 +266,48 @@ struct PaywallView: View {
             Text("تحكم كامل في راوترك، وفايف جي أسرع وأثبت")
                 .font(.headline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
         }
+    }
+
+    // MARK: فحص التوافق
+
+    private var compatCard: some View {
+        let (icon, color, title, detail): (String, Color, String, String) = {
+            switch compat {
+            case .checking: return ("hourglass", .gray, "أتأكد إن راوترك مدعوم...", "لحظة")
+            case .supported(let m): return ("checkmark.seal.fill", accent, "راوترك \(m) مدعوم ✓", "انجرّب التطبيق عليه بالكامل")
+            case .likely(let m): return ("exclamationmark.triangle.fill", .yellow, "راوترك \(m) غالباً يشتغل", "يقرأ الإشارة بس ما انجرّب عليه بالكامل. جرّب الوضع التجريبي أو اشترك شهري أول.")
+            case .unsupported(let m): return ("xmark.octagon.fill", .red, "راوترك \(m) مو مدعوم حالياً", "لا تشترك الحين. نضيف موديلات جديدة في التحديثات.")
+            case .unreachable(let e): return ("wifi.exclamationmark", .orange, "ما قدرت أتأكد من راوترك", "اتصل بشبكة الراوتر وتأكد من كلمة المرور قبل ما تشترك. " + e)
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.bold())
+                    Text(detail).font(.caption).foregroundStyle(.white.opacity(0.7))
+                }
+                Spacer(minLength: 0)
+                if compat == .checking { ProgressView().tint(.white) }
+            }
+            HStack(spacing: 10) {
+                if case .unreachable = compat {
+                    Button("بيانات الراوتر") { editLogin = true }
+                    Button("أعد الفحص") { Task { compat = .checking; compat = await RouterStore.shared.checkCompatibility() } }
+                }
+                Spacer()
+                Button {
+                    subs.presentPaywall = false
+                    RouterStore.shared.setDemo(true)
+                    if canClose { dismiss() }
+                } label: { Label("جرّب الوضع التجريبي", systemImage: "play.rectangle") }
+            }
+            .font(.caption.bold())
+            .tint(.orange)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(color.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.5), lineWidth: 1))
     }
 
     private var featureList: some View {

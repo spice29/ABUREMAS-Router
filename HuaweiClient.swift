@@ -78,6 +78,15 @@ final class HuaweiClient {
     /// ينفذ الطلب ويسجله
     private func send(_ req: URLRequest, method: String, path: String) async throws -> (Data, URLResponse) {
         let t0 = Date()
+        if DemoRouter.enabled {
+            // الوضع التجريبي: الراوتر الافتراضي يرد بدل الحقيقي
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            let body = req.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let text = await MainActor.run { DemoRouter.respond(method: method, path: path, body: body) }
+            let resp = HTTPURLResponse(url: req.url ?? URL(string: "http://demo")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            onLog?(RequestLog(method: method, path: path, status: "200 · demo", ms: Int(Date().timeIntervalSince(t0) * 1000), body: text))
+            return (Data(text.utf8), resp)
+        }
         do {
             let (data, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -201,7 +210,8 @@ final class HuaweiClient {
     }
 
     func isLoggedIn() async -> Bool {
-        (try? await get("/api/user/state-login"))?["State"] == "0"
+        if DemoRouter.enabled { return true }
+        return (try? await get("/api/user/state-login"))?["State"] == "0"
     }
 
     /// آخر طريقة دخول نجحت، نجربها أول المرة الجاية عشان ما نضيّع محاولات
@@ -212,6 +222,7 @@ final class HuaweiClient {
     private(set) var lastLoginMethod: String = "-"
 
     func login(username: String, password: String) async throws {
+        if DemoRouter.enabled { lastLoginMethod = "demo"; return }
         pendingTokens.removeAll()
         _ = try? await getRaw("/html/home.html") // يثبت كوكي الجلسة
         let state = (try? await get("/api/user/state-login")) ?? [:]

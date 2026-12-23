@@ -192,6 +192,14 @@ struct OnboardingView: View {
             .padding(.horizontal, 28)
             .disabled(pass.isEmpty || testing)
             if let r = result { Text(r).font(.callout).padding(.horizontal, 28).multilineTextAlignment(.center) }
+            Button {
+                store.setDemo(true)
+                onboarded = true
+            } label: {
+                Label("ما عندي راوتر الحين؟ جرّب الوضع التجريبي", systemImage: "play.rectangle")
+                    .font(.subheadline.bold()).frame(minHeight: 44)
+            }
+            .tint(.orange)
             Spacer(); Spacer()
         }
         .frame(maxWidth: 520)

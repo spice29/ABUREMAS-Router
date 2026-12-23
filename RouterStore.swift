@@ -231,10 +231,12 @@ final class RouterStore: ObservableObject {
             if tick % 60 == 30, alerts.onUsage, let m = try? await client.get("/api/monitoring/month_statistics") { alerts.checkUsage(m) }
             n.updated = Date()
             snap = n
-            WidgetBridge.update(n, connected: true)
-            logger.record(n)
-            learnAnchor(n)
-            alerts.check(n, store: self)
+            if !isDemo {
+                WidgetBridge.update(n, connected: true)
+                logger.record(n)
+                learnAnchor(n)
+                alerts.check(n, store: self)
+            }
             history.append((Date(), Fmt.num(n.s("rsrp")), Fmt.num(n.s("sinr"))))
             if history.count > 180 { history.removeFirst(history.count - 180) }
             connected = true
@@ -242,7 +244,7 @@ final class RouterStore: ObservableObject {
             if message?.hasPrefix("⚠️") == true { message = nil }
             tick += 1
         } catch {
-            if connected { alerts.disconnected() }
+            if connected && !isDemo { alerts.disconnected() }
             connected = false
             issue = ConnectionIssue.from(error, onWiFi: onWiFi, host: host)
         }
@@ -252,6 +254,7 @@ final class RouterStore: ObservableObject {
 
     func testLogin() async -> String {
         client.host = host
+        if isDemo { start(); return "✅ وضع تجريبي" }
         guard !password.isEmpty else { return "❌ اكتب كلمة مرور الراوتر أول" }
         do { try await client.login(username: username, password: password); start(); return "✅ تم تسجيل الدخول" }
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }

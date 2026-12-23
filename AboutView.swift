@@ -52,6 +52,7 @@ struct ChangelogEntry: Identifiable {
     let items: [String]
 
     static let all: [ChangelogEntry] = [
+        ChangelogEntry(version: "2.8", items: ["وضع تجريبي كامل بدون راوتر", "فحص توافق الراوتر مجاناً قبل الاشتراك", "الواي فاي: الرقم السري وباركود للضيوف", "التقرير الأسبوعي للفايف جي", "أدوات المطوّر مخفية في نسخة المتجر"]),
         ChangelogEntry(version: "2.7.3", items: ["اختيار الباقة صار بلمسة مباشرة على البطاقة مع منطقة لمس محصورة", "سطر تشخيص في نسخة المطوّر يسجل كل اختيار"]),
         ChangelogEntry(version: "2.7.2", items: ["إصلاح رجوع اختيار الباقة لحاله في شاشة الاشتراك", "شاشة الاشتراك صارت تنفتح من أعلى التطبيق"]),
         ChangelogEntry(version: "2.7.1", items: ["إصلاح خروج التطبيق لما تختار باقة في شاشة الاشتراك من الإعدادات"]),
@@ -137,7 +138,7 @@ struct AboutView: View {
                     }
                 }
 
-                if devMode {
+                if devMode && Subscriptions.ownerBuild {
                     sectionTitle("🛠️ أدوات المطوّرين")
                     card {
                         navRow("فتح أدوات المطوّرين", "hammer.fill", .red) { DeveloperToolsView() }
@@ -290,6 +291,8 @@ struct AboutView: View {
 
     // ضغط الإصدار 7 مرات يفتح أدوات المطوّرين
     private func secretTap() {
+        // أدوات المطوّرين بس في نسخة المطوّر، ما تنفتح في نسخة المتجر
+        guard Subscriptions.ownerBuild else { return }
         guard !devMode else { flash("أدوات المطوّرين مفعّلة أصلاً 🛠️"); return }
         taps += 1
         if taps >= 7 {

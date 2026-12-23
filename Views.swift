@@ -25,8 +25,11 @@ struct RootView: View {
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage("termsAccepted") private var termsAccepted = false
     var body: some View {
-        if subs.isPro || !onboarded || !termsAccepted {
+        if subs.isPro || store.isDemo || !onboarded || !termsAccepted {
             mainTabs
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if store.isDemo { DemoBanner() }
+                }
         } else {
             // بدون اشتراك: ما تتفعل أي ميزة لين يشترك
             PaywallView(canClose: false)
