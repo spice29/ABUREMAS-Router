@@ -171,7 +171,14 @@ struct RouterLoginSheet: View {
             .navigationTitle("بيانات الراوتر")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("حفظ") { if !pass.isEmpty { store.password = pass }; dismiss() }
+                    Button("حفظ") {
+                        if !pass.isEmpty { store.password = pass }
+                        if store.host.trimmingCharacters(in: .whitespaces).lowercased() == DemoRouter.reviewHost {
+                            Subscriptions.shared.presentPaywall = false
+                            store.setDemo(true)
+                        }
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
             }
@@ -275,7 +282,7 @@ struct PaywallView: View {
             switch compat {
             case .checking: return ("hourglass", .gray, "أتأكد إن راوترك مدعوم...", "لحظة")
             case .supported(let m): return ("checkmark.seal.fill", accent, "راوترك \(m) مدعوم ✓", "انجرّب التطبيق عليه بالكامل")
-            case .likely(let m): return ("exclamationmark.triangle.fill", .yellow, "راوترك \(m) غالباً يشتغل", "يقرأ الإشارة بس ما انجرّب عليه بالكامل. جرّب الوضع التجريبي أو اشترك شهري أول.")
+            case .likely(let m): return ("exclamationmark.triangle.fill", .yellow, "راوترك \(m) غالباً يشتغل", "يقرأ الإشارة بس ما انجرّب عليه بالكامل. ننصحك تشترك شهري أول وتجرّب.")
             case .unsupported(let m): return ("xmark.octagon.fill", .red, "راوترك \(m) مو مدعوم حالياً", "لا تشترك الحين. نضيف موديلات جديدة في التحديثات.")
             case .unreachable(let e): return ("wifi.exclamationmark", .orange, "ما قدرت أتأكد من راوترك", "اتصل بشبكة الراوتر وتأكد من كلمة المرور قبل ما تشترك. " + e)
             }
@@ -295,12 +302,7 @@ struct PaywallView: View {
                     Button("بيانات الراوتر") { editLogin = true }
                     Button("أعد الفحص") { Task { compat = .checking; compat = await RouterStore.shared.checkCompatibility() } }
                 }
-                Spacer()
-                Button {
-                    subs.presentPaywall = false
-                    RouterStore.shared.setDemo(true)
-                    if canClose { dismiss() }
-                } label: { Label("جرّب الوضع التجريبي", systemImage: "play.rectangle") }
+                Spacer(minLength: 0)
             }
             .font(.caption.bold())
             .tint(.orange)

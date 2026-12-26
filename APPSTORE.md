@@ -39,7 +39,7 @@ Cellix هو تطبيقك للتحكم الكامل في راوتر الجيل ا
 التطبيق يتصل براوترك مباشرة داخل شبكتك. ما نجمع أي بيانات، وكلمة مرور الراوتر محفوظة في سلسلة المفاتيح بجهازك بس.
 
 **الاشتراك**
-Cellix Pro متوفر شهري أو سنوي (يتجدد تلقائياً) أو مدى الحياة (دفعة وحدة). تقدر تجرّب الوضع التجريبي وتفحص توافق راوترك مجاناً قبل ما تشترك.
+Cellix Pro متوفر شهري أو سنوي (يتجدد تلقائياً) أو مدى الحياة (دفعة وحدة). والتطبيق يفحص توافق راوترك مجاناً قبل ما تشترك.
 
 التطبيق غير تابع لشركة هواوي ولا لأي مشغّل اتصالات.
 
@@ -71,7 +71,7 @@ Cellix gives you full control of your Huawei 5G CPE Pro (H112-370) router, with 
 Cellix talks to your router directly on your local network. We collect no data. Your router password stays in your device’s Keychain.
 
 **Subscription**
-Cellix Pro is available monthly or yearly (auto-renewing), or lifetime (one-time purchase). Try the demo mode and check router compatibility for free before subscribing.
+Cellix Pro is available monthly or yearly (auto-renewing), or lifetime (one-time purchase). The app checks your router's compatibility for free before you subscribe.
 
 Cellix is not affiliated with Huawei or any mobile operator.
 
@@ -80,19 +80,25 @@ Cellix is not affiliated with Huawei or any mobile operator.
 **English:** router,5G,signal,huawei,cpe,band,lte,rsrp,sinr,speed,mobily,stc,zain,tower,lock
 
 ## ملاحظات لفريق المراجعة في أبل (App Review Notes)
+انسخ النص هذا كامل في خانة **Notes** في قسم **App Review Information**:
 ```
-Cellix controls Huawei 5G CPE Pro routers (model H112-370) over the user's local network.
-Reviewers will not have this router, so the app includes a full DEMO MODE with a simulated router:
+Cellix controls Huawei 5G CPE Pro routers (model H112-370) over the user's local Wi-Fi network,
+so it needs the physical router to work. To let you review every screen without the hardware,
+the app includes a hidden review mode with a simulated router:
 
 1. Launch the app and go through the welcome screens.
-2. On the "Router login" page tap "ما عندي راوتر الحين؟ جرّب الوضع التجريبي" (Try demo mode),
-   or on the subscription screen tap "جرّب الوضع التجريبي".
-3. All screens then work with realistic simulated data (signal, 5G switch, band locking, tools).
-   An orange banner at the top shows demo mode; tap "اطلع" to exit.
+2. On the "Router login" page enter:
+     Router address:  cellix-review
+     Username:        admin
+     Password:        review
+   then tap the login button (تسجيل الدخول).
+   (If you reach the subscription screen first, tap "بيانات الراوتر" and enter the same address.)
+3. All screens then work with realistic simulated data: signal dashboard, 5G switch, band locking,
+   optimizer and tools. An orange banner shows "review mode"; tap "اطلع" to leave it.
 
 In-app purchases (Cellix Pro monthly / yearly / lifetime) can be tested from the subscription
 screen with a sandbox account. "Restore Purchases" is on the same screen and in Settings.
-The app does not collect any user data. No login/account is required.
+The app collects no user data and needs no account.
 ```
 
 ## الخصوصية في App Store Connect (App Privacy)

@@ -1,13 +1,15 @@
 import SwiftUI
 
-// MARK: - الوضع التجريبي
+// MARK: - وضع المراجعة (مخفي)
 //
-// راوتر افتراضي داخل التطبيق يرد بنفس ردود راوتر H112-370 الحقيقي (من بيانات راوتر أبو ريماس)،
-// عشان كل الشاشات تشتغل بدون راوتر: لمراجعة أبل، وصور المتجر، وللي يبي يجرّب قبل يشتري.
-// ما يكتب في سجل الإشارة ولا الويدجت ولا التنبيهات.
+// راوتر افتراضي داخل التطبيق يرد بنفس ردود راوتر H112-370 الحقيقي، عشان موظف أبل يقدر يختبر
+// كل الشاشات بدون راوتر. ما فيه أي زر له في التطبيق: ينفتح بس إذا انكتب عنوان الراوتر
+// `cellix-review` (مكتوب لأبل في ملاحظات المراجعة). ما يكتب في السجل ولا الويدجت ولا التنبيهات.
 
 @MainActor
 enum DemoRouter {
+    nonisolated static let reviewHost = "cellix-review"
+
     nonisolated static var enabled: Bool {
         get { UserDefaults.standard.bool(forKey: "demoMode") }
         set { UserDefaults.standard.set(newValue, forKey: "demoMode") }
@@ -156,7 +158,7 @@ struct DemoBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "play.rectangle.fill")
-            Text("وضع تجريبي · بيانات وهمية").font(.subheadline.bold())
+            Text("وضع المراجعة · بيانات وهمية").font(.subheadline.bold())
             Spacer()
             Button("اطلع") { store.setDemo(false) }
                 .font(.subheadline.bold())
@@ -179,7 +181,7 @@ extension RouterStore {
         history = []
         connected = false
         issue = nil
-        message = on ? "✅ هذا وضع تجريبي ببيانات وهمية، جرّب كل شي براحتك" : nil
+        message = nil
         tick = 0
         objectWillChange.send()
         start()

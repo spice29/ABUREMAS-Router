@@ -22,8 +22,8 @@ targets:
       properties:
         CFBundleDisplayName: Cellix
         ITSAppUsesNonExemptEncryption: false
-        CFBundleShortVersionString: "2.8"
-        CFBundleVersion: "27"
+        CFBundleShortVersionString: "2.8.1"
+        CFBundleVersion: "28"
         CFBundleDevelopmentRegion: ar
         NSLocalNetworkUsageDescription: للاتصال بالراوتر في شبكتك المحلية وقراءة الإشارة
         NSAppTransportSecurity:
@@ -58,8 +58,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Cellix
-        CFBundleShortVersionString: "2.8"
-        CFBundleVersion: "27"
+        CFBundleShortVersionString: "2.8.1"
+        CFBundleVersion: "28"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

@@ -254,7 +254,11 @@ final class RouterStore: ObservableObject {
 
     func testLogin() async -> String {
         client.host = host
-        if isDemo { start(); return "✅ وضع تجريبي" }
+        // وضع المراجعة (مخفي): يكتبه موظف أبل في خانة عنوان الراوتر، وما يظهر لأحد غيره
+        if host.trimmingCharacters(in: .whitespaces).lowercased() == DemoRouter.reviewHost {
+            setDemo(true); return "✅ تم تسجيل الدخول"
+        }
+        if isDemo { setDemo(false) }
         guard !password.isEmpty else { return "❌ اكتب كلمة مرور الراوتر أول" }
         do { try await client.login(username: username, password: password); start(); return "✅ تم تسجيل الدخول" }
         catch { return "❌ " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
